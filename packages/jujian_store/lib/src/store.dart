@@ -24,6 +24,7 @@ class ChangeBatch {
     required this.actor,
     required this.at,
     required this.entries,
+    this.listingIds = const [],
     this.undoOf,
     this.undoneBy,
   });
@@ -32,6 +33,9 @@ class ChangeBatch {
   final String actor;
   final DateTime at;
   final List<ChangeLogEntry> entries;
+
+  /// 这一批改到的房源，按写入顺序，不重复。
+  final List<String> listingIds;
 
   /// 这一批是对哪个批次的撤销。
   final String? undoOf;
@@ -338,6 +342,10 @@ class Store {
       actor: entries.first.actor,
       at: entries.first.at,
       entries: entries,
+      listingIds: {
+        for (final r in rows)
+          if (r['listing_id'] != null) r['listing_id'] as String,
+      }.toList(),
       undoOf: entries.first.undoOf,
       undoneBy: undone.isEmpty ? null : undone.first['batch_id'] as String,
     );

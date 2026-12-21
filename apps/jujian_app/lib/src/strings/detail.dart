@@ -113,6 +113,9 @@ abstract final class SDetail {
   static const appendNote = '追加备注';
 
   static const history = '修改历史';
+  static const deletedListing = '已不存在的房源';
+  static String historyListings(List<String> titles) =>
+      '房源：${titles.join('、')}';
   static const noHistory = '还没有修改记录';
   static const actorUser = '我';
   static const actorBuiltinAi = '内置 AI';

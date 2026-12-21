@@ -168,6 +168,15 @@ void main() {
     expect(find.text(SDetail.undone), findsWidgets);
   });
 
+  testWidgets('需求页的修改历史写明改的是哪套房源', (tester) async {
+    final project = _seedProject();
+    _seedListing(project, '丙', 600000);
+    await _start(tester);
+    await tester.tap(find.text(S.navNeeds));
+    await tester.pumpAndSettle();
+    expect(find.text(SDetail.historyListings(['丙'])), findsOneWidget);
+  });
+
   testWidgets('两套房源并排对比并给出结论', (tester) async {
     final project = _seedProject();
     final a = _seedListing(project, '甲', 650000);

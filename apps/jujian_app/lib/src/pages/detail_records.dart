@@ -969,6 +969,24 @@ class _HistorySectionState extends ConsumerState<HistorySection> {
                                     const Tag(SDetail.undone),
                                 ],
                               ),
+                              if (widget.listingId == null &&
+                                  b.listingIds.isNotEmpty)
+                                Text(
+                                  SDetail.historyListings([
+                                    for (final id in b.listingIds)
+                                      store
+                                              .get<Listing>(
+                                                EntityType.listing,
+                                                id,
+                                                includeDeleted: true,
+                                              )
+                                              ?.title ??
+                                          SDetail.deletedListing,
+                                  ]),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ..._lines(b, theme),
                             ],
                           ),

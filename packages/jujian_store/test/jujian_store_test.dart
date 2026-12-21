@@ -145,6 +145,7 @@ void main() {
       expect(batch.entries[1].newValue, '新标题');
       expect(batch.entries.every((e) => e.entityId == id), isTrue);
       expect(f.store.batches(listingId: id).single.batchId, batchId);
+      expect(f.store.batches(listingId: id).single.listingIds, [id]);
       expect(f.store.batches(projectId: f.projectId), hasLength(2));
     });
 
