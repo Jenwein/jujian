@@ -9,6 +9,8 @@ environment:
 
 dependencies:
   jujian_core: any
+  jujian_store: any
+  mcp_dart: ^2.4.5
 
 dev_dependencies:
   lints: ^6.0.0

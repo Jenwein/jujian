@@ -1,5 +1,5 @@
 name: jujian_mcp_bridge
-description: 转接程序 jujian-mcp。
+description: 转接程序 jujian-mcp：把标准输入输出转接到居见应用的 MCP 服务。
 publish_to: none
 version: 0.1.0
 resolution: workspace
@@ -7,6 +7,11 @@ resolution: workspace
 environment:
   sdk: ^3.14.3
 
+executables:
+  jujian-mcp: jujian_mcp
+
 dev_dependencies:
+  jujian_mcp: any
+  jujian_store: any
   lints: ^6.0.0
   test: ^1.25.6

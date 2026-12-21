@@ -61,7 +61,8 @@ jujian/
 
 - `jujian_core` 是纯 Dart 包，不依赖 Flutter、数据库和网络。
 - `jujian_store` 依赖 `jujian_core`。
-- `jujian_source_runtime`、`jujian_mcp`、`jujian_ai` 依赖 `jujian_core`，通过接口使用存储。
+- `jujian_mcp` 依赖 `jujian_core` 和 `jujian_store`，只通过 `Workbench` 读写数据。
+- `jujian_source_runtime`、`jujian_ai` 依赖 `jujian_core`，通过接口使用存储。
 - `jujian_app` 装配全部包。
 - 界面不直接访问数据库，一律经过核心和存储提供的接口。
 
@@ -119,7 +120,9 @@ jujian/
 
 - 应用内启动一个只监听 `127.0.0.1` 的 HTTP 服务，校验访问令牌和请求来源。
 - 工具实现调用与界面相同的核心和存储接口，写入时带上 `ai:<客户端名>` 的身份。
-- 转接程序 `jujian-mcp` 是独立的可执行文件，只做转发，不访问数据库。
+- 工具的实现与连接方式分开：`JujianTools` 只管“给定参数，返回结果”，`JujianMcpServer` 负责监听、校验令牌和协议。
+- 每个工具只接受自己声明的参数，出现其他参数时拒绝执行。
+- 转接程序 `jujian-mcp` 是独立的可执行文件，只做转发，不访问数据库。它只连接本机地址。
 
 ## 内置 AI
 

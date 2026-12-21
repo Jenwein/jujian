@@ -517,7 +517,12 @@ class WriteBatch {
     EntityType type,
     String id,
     Map<String, Object?> patch,
-  ) => _store._update(_batch, type, id, patch) as T;
+  ) {
+    if (patch.containsKey('deleted_at')) {
+      throw StoreException('删除标记只能通过删除和撤销来改动');
+    }
+    return _store._update(_batch, type, id, patch) as T;
+  }
 
   /// 把一条记录标为删除。
   void delete(EntityType type, String id) {
