@@ -43,6 +43,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
           ),
         if (picked.length < compareMax)
           MenuAnchor(
+            useRootOverlay: true,
             builder: (context, controller, _) => ActionChip(
               avatar: const Icon(Icons.add, size: 18),
               label: const Text(SCompare.addListing),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:jujian_mcp/jujian_mcp.dart';
@@ -307,8 +308,40 @@ final appearanceProvider = NotifierProvider<AppearanceController, Appearance>(
 
 /// 系统已安装的字体，第一次用到时才去查。
 final systemFontsProvider = FutureProvider<List<SystemFont>>(
-  (ref) => listSystemFonts(),
+  (ref) async => usableFonts(await listSystemFonts()),
 );
+
+/// 只留下界面确实能用上的字体。按名称排版试一次：排出来和“没有这种字体”
+/// 一模一样的（界面不认这个名称，或字体里没有文字字形）去掉；同一种字体的
+/// 粗细、宽窄变体排出来和本体一样的也去掉。全都分辨不出时原样返回。
+List<SystemFont> usableFonts(List<SystemFont> fonts) {
+  (double, double) measure(String family) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: 'Ag 0123 居见',
+        style: TextStyle(fontFamily: family, fontSize: 40),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final size = (painter.width, painter.height);
+    painter.dispose();
+    return size;
+  }
+
+  final missing = measure('jujian-no-such-font');
+  final sizes = {for (final f in fonts) f.family: measure(f.family)};
+  final kept = [
+    for (final f in fonts)
+      if (sizes[f.family] != missing &&
+          !fonts.any(
+            (base) =>
+                f.family.startsWith('${base.family} ') &&
+                sizes[base.family] == sizes[f.family],
+          ))
+        f,
+  ];
+  return kept.isEmpty ? fonts : kept;
+}
 
 final mcpStateProvider = StreamProvider<McpState>((ref) async* {
   final mcp = ref.watch(servicesProvider).mcp;

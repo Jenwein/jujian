@@ -173,6 +173,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
   }
 
   Widget _newButton() => MenuAnchor(
+    useRootOverlay: true,
     builder: (context, controller, _) => FilledButton.icon(
       icon: const Icon(Icons.add),
       label: const Text(SLib.newListing),
@@ -397,6 +398,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: DataTable(
+              columnSpacing: 28,
+              horizontalMargin: 12,
               sortColumnIndex: _sortColumn,
               sortAscending: _sortAscending,
               showCheckboxColumn: true,

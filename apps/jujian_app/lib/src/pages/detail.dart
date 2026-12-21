@@ -746,7 +746,10 @@ class _Summary extends StatelessWidget {
 
     Widget cost(String title, CostSummary s) => stat(title, [
       if (!s.hasBasis) ...[
-        const UnknownText(text: SDetail.costNoBasis),
+        const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [UnknownText(text: SDetail.costNoBasis)],
+        ),
         Text(s.unknownReason ?? '', style: muted),
       ] else ...[
         Text(formatMoney(s.total), style: theme.textTheme.titleLarge),
