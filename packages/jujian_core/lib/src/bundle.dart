@@ -44,6 +44,25 @@ class ListingBundle {
   final List<Contact> contacts;
   final List<Attachment> attachments;
 
+  /// 房源的图片：来源记录里平台上的图在前，自己加的在后，各按添加的先后。
+  List<Attachment> get images => [
+    for (final a in attachments)
+      if (a.isImage && a.ownerEntity == EntityType.sourceRecord.code) a,
+    for (final a in attachments)
+      if (a.isImage && a.ownerEntity != EntityType.sourceRecord.code) a,
+  ];
+
+  /// 封面：设为封面的那张；没有设置时取第一张已保存的图片。
+  Attachment? get cover {
+    Attachment? first;
+    for (final a in images) {
+      if (!a.isSaved) continue;
+      if (a.isCover) return a;
+      first ??= a;
+    }
+    return first;
+  }
+
   CommuteResult? commuteOf(String residentId, int destinationIndex) {
     for (final c in commutes) {
       if (c.residentId == residentId &&

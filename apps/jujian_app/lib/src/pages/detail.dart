@@ -9,6 +9,7 @@ import '../strings/common.dart';
 import '../strings/detail.dart';
 import '../strings/listings.dart';
 import '../widgets/common.dart';
+import 'detail_images.dart';
 import 'detail_records.dart';
 import 'ingest.dart';
 import 'library.dart' show hardDetailLines, hardVerdictStyle, verdictColors;
@@ -172,7 +173,15 @@ class DetailPage extends ConsumerWidget {
             ),
           ),
           ...fieldRows(const [FieldGroup.location]),
-          InfoRow(SLib.colAvailability, l.availability.label),
+          InfoRow(
+            SDetail.availability,
+            l.availabilityCheckedAt == null
+                ? l.availability.label
+                : SDetail.availabilityChecked(
+                    formatLocalDate(l.availabilityCheckedAt!),
+                    l.availability.label,
+                  ),
+          ),
         ],
       ),
     );
@@ -256,158 +265,169 @@ class DetailPage extends ConsumerWidget {
       child: Column(children: fieldRows(const [FieldGroup.review])),
     );
 
-    return PageBody(
-      title: l.title,
-      maxWidth: 1480,
-      leading: IconButton(
-        tooltip: S.back,
-        icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go('/library'),
-      ),
-      actions: [
-        FilledButton.tonalIcon(
-          icon: const Icon(Icons.help_outline, size: 18),
-          label: const Text(SDetail.questions),
-          onPressed: () => showQuestionsDialog(context, eval.questions),
+    return ImageDropArea(
+      listingId: listingId,
+      child: PageBody(
+        title: l.title,
+        maxWidth: 1480,
+        leading: IconButton(
+          tooltip: S.back,
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.go('/library'),
         ),
-        const SizedBox(width: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            border: Border.all(color: scheme.outline),
-            borderRadius: BorderRadius.circular(8),
+        actions: [
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.help_outline, size: 18),
+            label: const Text(SDetail.questions),
+            onPressed: () => showQuestionsDialog(context, eval.questions),
           ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<ListingStatus>(
-              value: l.status,
-              items: [
-                for (final s in ListingStatus.values)
-                  DropdownMenuItem(value: s, child: Text(s.label)),
-              ],
-              onChanged: (s) {
-                if (s != null && s != l.status) setStatus(s);
-              },
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              border: Border.all(color: scheme.outline),
+              borderRadius: BorderRadius.circular(8),
             ),
-          ),
-        ),
-        PopupMenuButton<String>(
-          tooltip: S.moreActions,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'delete', child: Text(SDetail.deleteListing)),
-          ],
-          onSelected: (_) async {
-            if (await confirmDialog(
-                  context,
-                  title: SDetail.deleteListing,
-                  message: S.deleteConfirm(SDetail.listingWord),
-                  confirmLabel: S.delete,
-                ) &&
-                context.mounted) {
-              if (runAction(context, () => wb.deleteListing(listingId))) {
-                context.go('/library');
-              }
-            }
-          },
-        ),
-      ],
-      children: [
-        for (final h in hints)
-          Card(
-            color: scheme.errorContainer,
-            margin: const EdgeInsets.only(bottom: 12),
-            child: ListTile(
-              leading: Icon(
-                Icons.copy_all_outlined,
-                color: scheme.onErrorContainer,
-              ),
-              title: Text(
-                SDetail.duplicateHint(
-                  wb.bundle(h.listingId)?.listing.title ?? '',
-                  h.tier.label,
-                  h.reasonText,
-                ),
-                style: TextStyle(color: scheme.onErrorContainer),
-              ),
-              trailing: FilledButton.tonal(
-                onPressed: () async {
-                  final kept = await showMergeDialog(
-                    context,
-                    ref,
-                    listingId: listingId,
-                    finding: h,
-                  );
-                  if (kept != null && kept != listingId && context.mounted) {
-                    context.go('/library/$kept');
-                  }
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<ListingStatus>(
+                value: l.status,
+                items: [
+                  for (final s in ListingStatus.values)
+                    DropdownMenuItem(value: s, child: Text(s.label)),
+                ],
+                onChanged: (s) {
+                  if (s != null && s != l.status) setStatus(s);
                 },
-                child: const Text(SDetail.review),
               ),
             ),
           ),
-        if (l.status == ListingStatus.rejected && l.rejectReason != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              SDetail.rejectedBecause(l.rejectReason!),
-              style: TextStyle(color: scheme.error),
-            ),
+          PopupMenuButton<String>(
+            tooltip: S.moreActions,
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'delete',
+                child: Text(SDetail.deleteListing),
+              ),
+            ],
+            onSelected: (_) async {
+              if (await confirmDialog(
+                    context,
+                    title: SDetail.deleteListing,
+                    message: S.deleteConfirm(SDetail.listingWord),
+                    confirmLabel: S.delete,
+                  ) &&
+                  context.mounted) {
+                if (runAction(context, () => wb.deleteListing(listingId))) {
+                  context.go('/library');
+                }
+              }
+            },
           ),
-        _Summary(eval: eval),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final left = [
-              overviewSection,
-              houseSection,
-              leaseSection,
-              sourcesSection,
-              notesSection,
-            ];
-            final right = [
-              hardSection,
-              commuteSection,
-              risksSection,
-              viewingsSection,
-              contactsSection,
-            ];
-            if (constraints.maxWidth < 1040) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        ],
+        children: [
+          for (final h in hints)
+            Card(
+              color: scheme.errorContainer,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: ListTile(
+                leading: Icon(
+                  Icons.copy_all_outlined,
+                  color: scheme.onErrorContainer,
+                ),
+                title: Text(
+                  SDetail.duplicateHint(
+                    wb.bundle(h.listingId)?.listing.title ?? '',
+                    h.tier.label,
+                    h.reasonText,
+                  ),
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: () async {
+                    final kept = await showMergeDialog(
+                      context,
+                      ref,
+                      listingId: listingId,
+                      finding: h,
+                    );
+                    if (kept != null && kept != listingId && context.mounted) {
+                      context.go('/library/$kept');
+                    }
+                  },
+                  child: const Text(SDetail.review),
+                ),
+              ),
+            ),
+          if (l.status == ListingStatus.rejected && l.rejectReason != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                SDetail.rejectedBecause(l.rejectReason!),
+                style: TextStyle(color: scheme.error),
+              ),
+            ),
+          _Summary(
+            eval: eval,
+            onAvailability: (a) =>
+                runAction(context, () => wb.setAvailability(listingId, a)),
+          ),
+          ImagesSection(bundle: bundle),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final left = [
+                overviewSection,
+                houseSection,
+                leaseSection,
+                sourcesSection,
+                notesSection,
+              ];
+              final right = [
+                hardSection,
+                commuteSection,
+                risksSection,
+                viewingsSection,
+                contactsSection,
+              ];
+              if (constraints.maxWidth < 1040) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    overviewSection,
+                    houseSection,
+                    leaseSection,
+                    hardSection,
+                    commuteSection,
+                    risksSection,
+                    sourcesSection,
+                    viewingsSection,
+                    contactsSection,
+                    notesSection,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  overviewSection,
-                  houseSection,
-                  leaseSection,
-                  hardSection,
-                  commuteSection,
-                  risksSection,
-                  sourcesSection,
-                  viewingsSection,
-                  contactsSection,
-                  notesSection,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: left,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: right,
+                    ),
+                  ),
                 ],
               );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: left,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: right,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        HistorySection(listingId: listingId),
-      ],
+            },
+          ),
+          HistorySection(listingId: listingId),
+        ],
+      ),
     );
   }
 }
@@ -722,9 +742,10 @@ class _Risks extends ConsumerWidget {
 
 /// 页面顶部的摘要：两个汇总数字、通勤、硬性条件结论和未知项数量。
 class _Summary extends StatelessWidget {
-  const _Summary({required this.eval});
+  const _Summary({required this.eval, required this.onAvailability});
 
   final ListingEval eval;
+  final void Function(Availability availability) onAvailability;
 
   @override
   Widget build(BuildContext context) {
@@ -795,6 +816,7 @@ class _Summary extends StatelessWidget {
           }(),
     ];
     final (hardText, hardColor, hardOn) = hardVerdictStyle(eval, scheme);
+    final listing = eval.listing;
     final otherUnknown =
         eval.unknowns.length - eval.keyUnknownCount - eval.riskUnknownCount;
 
@@ -820,6 +842,47 @@ class _Summary extends StatelessWidget {
                 lines: hardDetailLines(eval),
                 child: Tag(hardText, color: hardColor, onColor: hardOn),
               ),
+            ]),
+            stat(SDetail.availability, [
+              DropdownButtonHideUnderline(
+                child: DropdownButton<Availability>(
+                  isDense: true,
+                  value: listing.availability,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: listing.availability == Availability.gone
+                        ? scheme.error
+                        : null,
+                    fontWeight: listing.availability == Availability.gone
+                        ? FontWeight.w600
+                        : null,
+                  ),
+                  items: [
+                    for (final a in Availability.values)
+                      DropdownMenuItem(
+                        value: a,
+                        child: Text(
+                          a.label,
+                          style: TextStyle(color: scheme.onSurface),
+                        ),
+                      ),
+                  ],
+                  selectedItemBuilder: (_) => [
+                    for (final a in Availability.values) Text(a.label),
+                  ],
+                  onChanged: (a) {
+                    if (a != null && a != listing.availability) {
+                      onAvailability(a);
+                    }
+                  },
+                ),
+              ),
+              if (listing.availabilityCheckedAt != null)
+                Text(
+                  SDetail.availabilityCheckedOn(
+                    formatLocalDate(listing.availabilityCheckedAt!),
+                  ),
+                  style: muted,
+                ),
             ]),
             stat(SDetail.summaryUnknown, [
               Text(

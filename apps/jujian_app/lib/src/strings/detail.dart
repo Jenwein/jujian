@@ -1,5 +1,9 @@
 /// 房源详情页的界面文字。
 abstract final class SDetail {
+  static const availability = '是否在租';
+  static String availabilityChecked(String date, String label) =>
+      '$label（$date 确认）';
+  static String availabilityCheckedOn(String date) => '$date 确认';
   static const notFound = '找不到这套房源，可能已经被删除或合并';
   static const backToLibrary = '回到房源库';
   static const questions = '要问的问题';

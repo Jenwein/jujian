@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/compare.dart';
+import '../strings/images.dart';
 import '../widgets/common.dart';
+import 'detail_images.dart';
 
 class ComparePage extends ConsumerStatefulWidget {
   const ComparePage({super.key});
@@ -94,9 +96,56 @@ class _ComparePageState extends ConsumerState<ComparePage> {
               ),
             ),
           )
-        else
+        else ...[
+          if (cmp.listings.any((e) => e.bundle.cover != null))
+            _covers(context, cmp),
           ..._comparison(context, cmp),
+        ],
       ],
+    );
+  }
+
+  /// 每套房源的封面图，点击放大查看这套房源的全部图片。
+  Widget _covers(BuildContext context, Comparison cmp) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Table(
+        columnWidths: _widths,
+        border: TableBorder.all(color: scheme.outlineVariant),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text(SImages.compareRow, style: TextStyle(fontSize: 13)),
+              ),
+              for (final e in cmp.listings)
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: e.bundle.cover == null
+                      ? const SizedBox(height: 96)
+                      : TapArea(
+                          onTap: () => showImageViewer(
+                            context,
+                            listingId: e.listing.id,
+                            initialId: e.bundle.cover!.id,
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: CoverThumb(
+                              bundle: e.bundle,
+                              width: 160,
+                              height: 96,
+                            ),
+                          ),
+                        ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

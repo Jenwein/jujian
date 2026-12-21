@@ -226,6 +226,34 @@ List<Json> _checks(ListingEval e, {bool includeSoft = false}) => [
     },
 ];
 
+/// 房源图片的清单：只有来历和标注，不含图片内容。
+List<Json> _images(ListingBundle b) {
+  final sources = {for (final s in b.sources) s.id: s};
+  final cover = b.cover?.id;
+  return [
+    for (final a in b.images)
+      () {
+        final source = sources[a.ownerId];
+        return <String, Object?>{
+          'id': a.id,
+          'from': source != null ? 'source_record' : 'own',
+          'from_text': source != null ? '来源记录里平台上的图片' : '用户自己添加的图片',
+          'source_record_id': ?source?.id,
+          'platform': ?source?.platform,
+          'viewing_id': ?(a.ownerEntity == EntityType.viewing.code
+              ? a.ownerId
+              : null),
+          'time': timeToJson(source?.capturedAt ?? a.createdAt),
+          'room': ?a.room?.code,
+          'room_text': ?a.room?.label,
+          'caption': ?a.caption,
+          'saved_locally': a.isSaved,
+          'is_cover': a.id == cover,
+        };
+      }(),
+  ];
+}
+
 Json _summary(ListingEval e) => {
   'id': e.listing.id,
   'title': e.listing.title,
@@ -240,6 +268,8 @@ Json _summary(ListingEval e) => {
   'risk_unknown_count': e.riskUnknownCount,
   'risk_problem_count': e.riskProblemCount,
   'availability': e.listing.availability.code,
+  'availability_text': e.listing.availability.label,
+  'image_count': e.bundle.images.length,
 };
 
 List<Json> _unknowns(ListingEval e) => [
@@ -406,6 +436,7 @@ class JujianTools {
           },
       ],
       'viewings': [for (final v in b.viewings) _strip(v.toJson())],
+      'images': _images(b),
       'commutes': [
         for (final c in b.commutes)
           _strip(c.toJson())
@@ -816,7 +847,12 @@ class JujianTools {
         ),
         (a, actor) {
           final id = _needProject(a);
-          final draft = normalizeDraft({...a}..remove('project_id'));
+          // 图片不经 MCP 添加。
+          final draft = normalizeDraft(
+            {...a}
+              ..remove('project_id')
+              ..remove('images'),
+          );
           final r = wb.ingest(id, draft, origin: SourceOrigin.ai, actor: actor);
           final e = wb.evaluation(r.listingId)!;
           return {
@@ -919,6 +955,31 @@ class JujianTools {
             actor: actor,
           );
           return {'listing_id': id, 'status': status.code, 'batch_id': batch};
+        },
+      ),
+      write(
+        'set_availability',
+        '标记房源是否还在出租，并把确认时间记为现在。例如用户转述“中介说已经租出去了”时标为已下架。',
+        _obj(
+          {
+            'listing_id': listingId,
+            'availability': _codes('是否还在出租', Availability.values),
+          },
+          ['listing_id', 'availability'],
+        ),
+        (a, actor) {
+          final id = _eval(a).listing.id;
+          final availability = decodeCoded(
+            Availability.values,
+            _arg<String>(a, 'availability'),
+          )!;
+          final batch = wb.setAvailability(id, availability, actor: actor);
+          return {
+            'listing_id': id,
+            'availability': availability.code,
+            'availability_text': availability.label,
+            'batch_id': batch,
+          };
         },
       ),
       write(

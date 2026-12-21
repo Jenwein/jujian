@@ -188,6 +188,11 @@ Map<String, Object?> exportListing(ListingBundle bundle) {
       'raw_text': s.rawText,
     });
   }
+  final images = {
+    for (final a in bundle.images)
+      if (a.sourceUrl != null) a.sourceUrl!,
+  };
+  if (images.isNotEmpty) out['images'] = images.toList();
   return out;
 }
 

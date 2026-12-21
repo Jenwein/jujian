@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -146,6 +147,9 @@ Future<IngestResult?> ingestWithConfirm(
     );
   });
   final r = result;
+  if (r != null) {
+    unawaited(ref.read(servicesProvider).images.saveMissing(r.listingId));
+  }
   if (r != null && r.merged && context.mounted) {
     showMessage(context, SLib.mergedInto(r.reason ?? ''));
   }
@@ -351,6 +355,7 @@ Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
         acceptCommunityMatch: accept,
       );
       r.merged ? merged++ : created++;
+      unawaited(ref.read(servicesProvider).images.saveMissing(r.listingId));
     });
     if (!ok) break;
   }

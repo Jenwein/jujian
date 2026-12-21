@@ -286,6 +286,7 @@ class Workbench {
         c.id: c,
     };
     final owners = [
+      ...ids,
       for (final list in sources.values)
         for (final s in list) s.id,
       for (final list in viewings.values)
@@ -318,6 +319,7 @@ class Workbench {
               ...?attachments[s.id],
             for (final v in viewings[l.id] ?? const <Viewing>[])
               ...?attachments[v.id],
+            ...?attachments[l.id],
           ],
         ),
     ];
@@ -505,7 +507,9 @@ class Workbench {
       // 来源记录
       final s = draft.source;
       String? sourceId;
-      if (s != null || origin != SourceOrigin.manual) {
+      if (s != null ||
+          origin != SourceOrigin.manual ||
+          draft.images.isNotEmpty) {
         final normalized = draft.toExchange()..remove('source');
         sourceId = b.create<SourceRecord>(EntityType.sourceRecord, {
           ...?s,
@@ -515,6 +519,20 @@ class Workbench {
           'captured_at': s?['captured_at'] ?? timeToJson(b.at),
           'normalized': normalized,
         }).id;
+        // 图片先按网址登记，文件由应用随后下载保存。
+        final known = {
+          for (final a
+              in bundle(listingId)?.attachments ?? const <Attachment>[])
+            if (a.sourceUrl != null) a.sourceUrl,
+        };
+        for (final url in draft.images) {
+          if (known.contains(url)) continue;
+          b.create<Attachment>(EntityType.attachment, {
+            'owner_entity': EntityType.sourceRecord.code,
+            'owner_id': sourceId,
+            'source_url': url,
+          });
+        }
       }
 
       _applyKeyFields(
@@ -701,6 +719,26 @@ class Workbench {
           (b) => b.update<Listing>(EntityType.listing, listingId, {
             'status': status.code,
             'reject_reason': status == ListingStatus.rejected ? reason : null,
+          }),
+        )
+        .$2;
+  }
+
+  /// 标记是否还在出租，并把确认时间记为现在。改回“还没确认”时清掉确认时间。
+  String setAvailability(
+    String listingId,
+    Availability availability, {
+    String actor = Actor.user,
+  }) {
+    _needListing(listingId);
+    return store
+        .write(
+          actor,
+          (b) => b.update<Listing>(EntityType.listing, listingId, {
+            'availability': availability.code,
+            'availability_checked_at': availability == Availability.unknown
+                ? null
+                : timeToJson(b.at),
           }),
         )
         .$2;
@@ -945,6 +983,114 @@ class Workbench {
   String deleteAttachment(String id, {String actor = Actor.user}) =>
       store.write(actor, (b) => b.delete(EntityType.attachment, id)).$2;
 
+  Attachment _needAttachment(String id) =>
+      store.get<Attachment>(EntityType.attachment, id) ??
+      (throw StoreException('找不到这个附件：$id'));
+
+  /// 附件属于哪套房源。
+  String _listingOfAttachment(Attachment a) {
+    if (a.ownerEntity == EntityType.listing.code) return a.ownerId;
+    final owner = store.find(EntityType.byCode(a.ownerEntity), a.ownerId);
+    return owner?.toJson()['listing_id'] as String? ??
+        (throw StoreException('这个附件所属的记录已经不在了'));
+  }
+
+  /// 修改一张图片的说明（`caption`）和房间（`room`）。
+  String updateImage(
+    String attachmentId,
+    Map<String, Object?> patch, {
+    String actor = Actor.user,
+  }) {
+    _needAttachment(attachmentId);
+    final fields = <String, Object?>{};
+    for (final e in patch.entries) {
+      switch (e.key) {
+        case 'caption':
+          fields['caption'] = cleanText(e.value as String?, maxLength: 500);
+        case 'room':
+          final code = e.value as String?;
+          if (code != null && !ImageRoom.values.any((r) => r.code == code)) {
+            throw StoreException('不认识的房间：$code');
+          }
+          fields['room'] = code;
+        default:
+          throw StoreException('图片没有可修改的字段 ${e.key}');
+      }
+    }
+    return store
+        .write(
+          actor,
+          (b) =>
+              b.update<Attachment>(EntityType.attachment, attachmentId, fields),
+        )
+        .$2;
+  }
+
+  /// 把自己加的图片关联到一次看房记录；[viewingId] 为空时只挂在房源上。
+  String setImageViewing(String attachmentId, String? viewingId) {
+    final a = _needAttachment(attachmentId);
+    if (a.ownerEntity == EntityType.sourceRecord.code) {
+      throw StoreException('来源记录里的图片不能关联到看房记录');
+    }
+    final listingId = _listingOfAttachment(a);
+    if (viewingId != null) {
+      final v = store.get<Viewing>(EntityType.viewing, viewingId);
+      if (v == null || v.listingId != listingId) {
+        throw StoreException('找不到这套房源的这次看房记录');
+      }
+    }
+    return store
+        .write(
+          Actor.user,
+          (b) => b.update<Attachment>(EntityType.attachment, attachmentId, {
+            'owner_entity':
+                (viewingId == null ? EntityType.listing : EntityType.viewing)
+                    .code,
+            'owner_id': viewingId ?? listingId,
+          }),
+        )
+        .$2;
+  }
+
+  /// 把一张图片设为所属房源的封面；[cover] 为假时取消。
+  String setCover(String attachmentId, {bool cover = true}) {
+    final a = _needAttachment(attachmentId);
+    if (!a.isImage) throw StoreException('只有图片可以设为封面');
+    final listingId = _listingOfAttachment(a);
+    return store.write(Actor.user, (b) {
+      for (final other in bundle(listingId)!.attachments) {
+        if (other.isCover && other.id != attachmentId) {
+          b.update<Attachment>(EntityType.attachment, other.id, {
+            'is_cover': false,
+          });
+        }
+      }
+      b.update<Attachment>(EntityType.attachment, attachmentId, {
+        'is_cover': cover,
+      });
+    }).$2;
+  }
+
+  /// 记下一批按网址登记的图片保存到了哪里。[saved] 的键是附件，
+  /// 值含 `path`、`content_hash`、`media_type`。没有可记的内容时返回空。
+  String? saveImageFiles(Map<String, Map<String, Object?>> saved) {
+    final live = {
+      for (final e in saved.entries)
+        if (store.get<Attachment>(EntityType.attachment, e.key) != null)
+          e.key: e.value,
+    };
+    if (live.isEmpty) return null;
+    return store.write(Actor.user, (b) {
+      for (final e in live.entries) {
+        b.update<Attachment>(EntityType.attachment, e.key, {
+          'path': e.value['path'],
+          'content_hash': e.value['content_hash'],
+          'media_type': e.value['media_type'],
+        });
+      }
+    }).$2;
+  }
+
   // ---------------------------------------------------------------- 合并
 
   /// 记下两套房源“不是同一套”，之后不再提示。
@@ -987,6 +1133,19 @@ class Workbench {
       move(EntityType.fieldClaim);
       move(EntityType.sourceRecord);
       move(EntityType.viewing);
+
+      // 图片：挂在房源上的改挂到留下的那套；封面只留一张。
+      final hasCover = bundle(keepId)!.attachments.any((a) => a.isCover);
+      for (final a in bundle(dropId)!.attachments) {
+        final own = a.ownerEntity == EntityType.listing.code;
+        final patch = <String, Object?>{
+          if (own) 'owner_id': keepId,
+          if (hasCover && a.isCover) 'is_cover': false,
+        };
+        if (patch.isNotEmpty) {
+          b.update<Attachment>(EntityType.attachment, a.id, patch);
+        }
+      }
 
       final keptContacts = {
         for (final l in store.query<ListingContact>(

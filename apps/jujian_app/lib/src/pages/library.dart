@@ -9,6 +9,7 @@ import '../strings/common.dart';
 import '../strings/listings.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
+import 'detail_images.dart';
 import 'ingest.dart';
 
 /// 一种结论对应的底色和文字色。
@@ -379,6 +380,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     }
 
     rows.sort(compare);
+    final anyCover = rows.any((e) => e.bundle.cover != null);
     final selection = ref.watch(compareSelectionProvider);
     DataColumn col(String label, {bool numeric = false, String? tooltip}) =>
         DataColumn(
@@ -424,15 +426,45 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                       DataCell(
                         TapArea(
                           onTap: () => context.go('/library/${e.listing.id}'),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 260),
-                            child: Text(
-                              e.listing.title,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: theme.colorScheme.primary,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (anyCover)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: SizedBox(
+                                    width: 52,
+                                    height: 39,
+                                    child: CoverThumb(
+                                      bundle: e.bundle,
+                                      width: 52,
+                                      height: 39,
+                                      radius: 4,
+                                    ),
+                                  ),
+                                ),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 260,
+                                ),
+                                child: Text(
+                                  e.listing.title,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color:
+                                        e.listing.availability ==
+                                            Availability.gone
+                                        ? theme.colorScheme.onSurfaceVariant
+                                        : theme.colorScheme.primary,
+                                    decoration:
+                                        e.listing.availability ==
+                                            Availability.gone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
@@ -461,7 +493,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                           ),
                         ),
                       ),
-                      DataCell(Text(e.listing.availability.label)),
+                      DataCell(
+                        Text(
+                          e.listing.availability.label,
+                          style: e.listing.availability == Availability.gone
+                              ? TextStyle(
+                                  color: theme.colorScheme.error,
+                                  fontWeight: FontWeight.w600,
+                                )
+                              : null,
+                        ),
+                      ),
                     ],
                   ),
               ],
@@ -607,132 +649,155 @@ class _ListingCard extends ConsumerWidget {
     final (hardText, hardColor, hardOn) = hardVerdictStyle(e, scheme);
     final m = e.cost.monthlyTotal;
     final commutes = commuteTexts(e);
+    final gone = l.availability == Availability.gone;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       clipBehavior: Clip.antiAlias,
       child: TapArea(
         onTap: () => context.go('/library/${l.id}'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
+        child: Opacity(
+          opacity: gone ? 0.55 : 1,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l.title,
-                      style: theme.textTheme.titleSmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              if (e.bundle.cover != null)
+                LayoutBuilder(
+                  builder: (context, box) => CoverThumb(
+                    bundle: e.bundle,
+                    width: box.maxWidth,
+                    height: 120,
+                    radius: 0,
                   ),
-                  Tooltip(
-                    message: SLib.compareCheck,
-                    child: Checkbox(
-                      visualDensity: VisualDensity.compact,
-                      value: selected,
-                      onChanged: (_) => ref
-                          .read(compareSelectionProvider.notifier)
-                          .toggle(l.id),
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                e.bundle.community?.name ?? SLib.noCommunity,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
                 ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    m.hasBasis ? formatYuan(m.total) : SLib.costUnknown,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  if (m.hasBasis) ...[
-                    Text(
-                      ' ${S.yuan}${SLib.perMonth}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (m.excluded.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: HoverLines(
-                          lines: m.excluded,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
                           child: Text(
-                            SLib.excludedCount(m.excluded.length),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.tertiary,
-                            ),
+                            l.title,
+                            style: theme.textTheme.titleSmall,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                  ],
-                ],
-              ),
-              if (commutes.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2, right: 8),
-                  child: Text(
-                    commutes.join('；'),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    HoverLines(
-                      lines: hardDetailLines(e),
-                      child: Tag(hardText, color: hardColor, onColor: hardOn),
+                        Tooltip(
+                          message: SLib.compareCheck,
+                          child: Checkbox(
+                            visualDensity: VisualDensity.compact,
+                            value: selected,
+                            onChanged: (_) => ref
+                                .read(compareSelectionProvider.notifier)
+                                .toggle(l.id),
+                          ),
+                        ),
+                      ],
                     ),
-                    if (e.keyUnknownCount > 0)
-                      HoverLines(
-                        lines: keyUnknownLabels(e),
-                        child: Tag(
-                          SLib.keyUnknownCount(e.keyUnknownCount),
-                          color: scheme.tertiaryContainer,
-                          onColor: scheme.onTertiaryContainer,
-                        ),
+                    Text(
+                      e.bundle.community?.name ?? SLib.noCommunity,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
-                    if (e.riskUnknownCount > 0)
-                      Tag(
-                        SLib.riskUnknownCount(e.riskUnknownCount),
-                        color: scheme.surfaceContainerHighest,
-                        onColor: scheme.onSurfaceVariant,
-                      ),
-                    Tag(
-                      l.availability.label,
-                      color: l.availability == Availability.gone
-                          ? scheme.errorContainer
-                          : scheme.surfaceContainerHighest,
-                      onColor: l.availability == Availability.gone
-                          ? scheme.onErrorContainer
-                          : scheme.onSurfaceVariant,
                     ),
-                    if (hints.isNotEmpty)
-                      TapArea(
-                        onTap: () => showMergeDialog(
-                          context,
-                          ref,
-                          listingId: l.id,
-                          finding: hints.first,
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          m.hasBasis ? formatYuan(m.total) : SLib.costUnknown,
+                          style: theme.textTheme.titleMedium,
                         ),
-                        child: Tag(
-                          SLib.maybeDuplicate,
-                          icon: Icons.copy_all_outlined,
-                          color: scheme.errorContainer,
-                          onColor: scheme.onErrorContainer,
+                        if (m.hasBasis) ...[
+                          Text(
+                            ' ${S.yuan}${SLib.perMonth}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          if (m.excluded.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: HoverLines(
+                                lines: m.excluded,
+                                child: Text(
+                                  SLib.excludedCount(m.excluded.length),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.tertiary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                    if (commutes.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 8),
+                        child: Text(
+                          commutes.join('；'),
+                          style: theme.textTheme.bodySmall,
                         ),
                       ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          HoverLines(
+                            lines: hardDetailLines(e),
+                            child: Tag(
+                              hardText,
+                              color: hardColor,
+                              onColor: hardOn,
+                            ),
+                          ),
+                          if (e.keyUnknownCount > 0)
+                            HoverLines(
+                              lines: keyUnknownLabels(e),
+                              child: Tag(
+                                SLib.keyUnknownCount(e.keyUnknownCount),
+                                color: scheme.tertiaryContainer,
+                                onColor: scheme.onTertiaryContainer,
+                              ),
+                            ),
+                          if (e.riskUnknownCount > 0)
+                            Tag(
+                              SLib.riskUnknownCount(e.riskUnknownCount),
+                              color: scheme.surfaceContainerHighest,
+                              onColor: scheme.onSurfaceVariant,
+                            ),
+                          Tag(
+                            l.availability.label,
+                            icon: gone ? Icons.block : null,
+                            color: gone
+                                ? scheme.errorContainer
+                                : scheme.surfaceContainerHighest,
+                            onColor: gone
+                                ? scheme.onErrorContainer
+                                : scheme.onSurfaceVariant,
+                          ),
+                          if (hints.isNotEmpty)
+                            TapArea(
+                              onTap: () => showMergeDialog(
+                                context,
+                                ref,
+                                listingId: l.id,
+                                finding: hints.first,
+                              ),
+                              child: Tag(
+                                SLib.maybeDuplicate,
+                                icon: Icons.copy_all_outlined,
+                                color: scheme.errorContainer,
+                                onColor: scheme.onErrorContainer,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

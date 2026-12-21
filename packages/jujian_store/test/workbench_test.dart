@@ -400,6 +400,195 @@ void main() {
     });
   });
 
+  group('是否在租', () {
+    test('标记时记下确认时间，改回还没确认时清掉，可以撤销', () {
+      final f = Fixture();
+      final id = f.ingest(sampleListing).listingId;
+      expect(f.wb.bundle(id)!.listing.availability, Availability.unknown);
+
+      final batch = f.wb.setAvailability(
+        id,
+        Availability.gone,
+        actor: Actor.ai('c'),
+      );
+      var l = f.wb.bundle(id)!.listing;
+      expect(l.availability, Availability.gone);
+      expect(l.availabilityCheckedAt, isNotNull);
+      expect(f.store.batch(batch)!.actor, Actor.ai('c'));
+
+      f.wb.setAvailability(id, Availability.unknown);
+      l = f.wb.bundle(id)!.listing;
+      expect(l.availability, Availability.unknown);
+      expect(l.availabilityCheckedAt, isNull);
+
+      f.wb.setAvailability(id, Availability.available);
+      final undo = f.wb.setAvailability(id, Availability.gone);
+      f.store.undo(undo, actor: Actor.user);
+      expect(f.wb.bundle(id)!.listing.availability, Availability.available);
+    });
+  });
+
+  group('图片', () {
+    const withImages = <String, Object?>{
+      ...sampleListing,
+      'images': [
+        'https://example.com/img/1.jpg',
+        'https://example.com/img/2.jpg',
+        'ftp://example.com/3.jpg',
+        'https://example.com/img/1.jpg',
+      ],
+    };
+
+    test('草稿里的图片网址登记在来源记录名下，等待保存到本地', () {
+      final f = Fixture();
+      final draft = normalizeDraft(withImages);
+      expect(draft.images, hasLength(2));
+      expect(draft.warnings.single, contains('1 个图片网址'));
+
+      final id = f.ingest(withImages).listingId;
+      final b = f.wb.bundle(id)!;
+      expect(b.sources, hasLength(1), reason: '有图片时一定留下来源记录');
+      expect(b.images, hasLength(2));
+      expect(b.images.every((a) => !a.isSaved && a.isImage), isTrue);
+      expect(b.images.first.ownerId, b.sources.single.id);
+      expect(b.cover, isNull, reason: '没有保存到本地的图不能当封面');
+      expect(exportListing(b)['images'], draft.images);
+
+      // 同一套再次入库，已有的网址不重复登记。
+      final again = f.wb.ingest(
+        f.projectId,
+        normalizeDraft({
+          ...withImages,
+          'images': [
+            'https://example.com/img/2.jpg',
+            'https://example.com/9.png',
+          ],
+        }),
+        origin: SourceOrigin.fileImport,
+        mergeInto: id,
+      );
+      expect(again.merged, isTrue);
+      expect(f.wb.bundle(id)!.images, hasLength(3));
+    });
+
+    test('保存文件、设封面、改说明和房间、关联看房记录', () {
+      final f = Fixture();
+      final id = f.ingest(withImages).listingId;
+      final platform = f.wb.bundle(id)!.images;
+      f.wb.saveImageFiles({
+        platform[1].id: {
+          'path': 'attachments/ab/abc.jpg',
+          'content_hash': 'abc',
+          'media_type': 'image/jpeg',
+        },
+        'no-such-id': {'path': 'x', 'content_hash': 'x', 'media_type': null},
+      });
+      expect(f.wb.saveImageFiles({'no-such-id': {}}), isNull);
+      var b = f.wb.bundle(id)!;
+      expect(b.cover!.id, platform[1].id, reason: '没设封面时取第一张已保存的');
+
+      final own = f.wb.addAttachment({
+        'owner_entity': EntityType.listing.code,
+        'owner_id': id,
+        'path': 'attachments/cd/cde.png',
+        'content_hash': 'cde',
+        'media_type': 'image/png',
+        'original_name': '自己拍的.png',
+      }).$1;
+      b = f.wb.bundle(id)!;
+      expect(b.images.map((a) => a.id).last, own.id, reason: '自己加的排在平台图后面');
+      expect(
+        f.store.batches(listingId: id, limit: 1).single.entries,
+        isNotEmpty,
+      );
+
+      f.wb.setCover(own.id);
+      f.wb.setCover(platform[1].id);
+      b = f.wb.bundle(id)!;
+      expect(
+        [
+          for (final a in b.images)
+            if (a.isCover) a.id,
+        ],
+        [platform[1].id],
+      );
+      f.wb.setCover(platform[1].id, cover: false);
+      expect(f.wb.bundle(id)!.images.any((a) => a.isCover), isFalse);
+
+      f.wb.updateImage(own.id, {'caption': ' 朝南的主卧 ', 'room': 'bedroom'});
+      var mine = f.wb.bundle(id)!.images.last;
+      expect(mine.caption, '朝南的主卧');
+      expect(mine.room, ImageRoom.bedroom);
+      expect(
+        () => f.wb.updateImage(own.id, {'room': 'garage'}),
+        throwsA(isA<StoreException>()),
+      );
+      expect(
+        () => f.wb.updateImage(own.id, {'path': 'x'}),
+        throwsA(isA<StoreException>()),
+      );
+
+      final viewing = f.wb.addViewing(id, {'notes': '看过了'}).$1;
+      f.wb.setImageViewing(own.id, viewing.id);
+      mine = f.wb.bundle(id)!.images.last;
+      expect(mine.ownerEntity, EntityType.viewing.code);
+      expect(mine.ownerId, viewing.id);
+      f.wb.setImageViewing(own.id, null);
+      mine = f.wb.bundle(id)!.images.last;
+      expect((mine.ownerEntity, mine.ownerId), (EntityType.listing.code, id));
+      expect(
+        () => f.wb.setImageViewing(platform.first.id, viewing.id),
+        throwsA(isA<StoreException>()),
+      );
+      expect(
+        () => f.wb.setImageViewing(own.id, 'no-such-viewing'),
+        throwsA(isA<StoreException>()),
+      );
+
+      f.wb.deleteAttachment(own.id);
+      expect(f.wb.bundle(id)!.images, hasLength(2));
+    });
+
+    test('合并时双方的图片都保留，封面只留一张', () {
+      final f = Fixture();
+      Attachment add(String listingId, String hash) => f.wb.addAttachment({
+        'owner_entity': EntityType.listing.code,
+        'owner_id': listingId,
+        'path': 'attachments/$hash.jpg',
+        'content_hash': hash,
+        'media_type': 'image/jpeg',
+      }).$1;
+
+      final keep = f.ingest(withImages).listingId;
+      final drop = f.wb
+          .ingest(
+            f.projectId,
+            normalizeDraft({
+              ...sampleListing,
+              'title': '另一条发布',
+              'images': ['https://example.com/other.jpg'],
+            }),
+            origin: SourceOrigin.fileImport,
+            allowAutoMerge: false,
+          )
+          .listingId;
+      final mine = add(keep, 'k1');
+      final theirs = add(drop, 'd1');
+      f.wb.setCover(mine.id);
+      f.wb.setCover(theirs.id);
+
+      final batch = f.wb.mergeListings(keep, drop);
+      final b = f.wb.bundle(keep)!;
+      expect(b.images, hasLength(5));
+      expect(b.cover!.id, mine.id);
+      expect(b.images.where((a) => a.isCover), hasLength(1));
+
+      f.store.undo(batch, actor: Actor.user);
+      expect(f.wb.bundle(keep)!.images, hasLength(3));
+      expect(f.wb.bundle(drop)!.cover!.id, theirs.id);
+    });
+  });
+
   group('合并', () {
     test('保留双方的记录，风险取更严重的，并可以整体撤销', () {
       final f = Fixture();

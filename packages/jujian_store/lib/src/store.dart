@@ -191,7 +191,9 @@ class Store {
           json['owner_id'] as String,
           includeDeleted: true,
         );
-        final listingId = owner?.toJson()['listing_id'] as String?;
+        final listingId = ownerType == EntityType.listing
+            ? owner?.id
+            : owner?.toJson()['listing_id'] as String?;
         return (projectOfListing(listingId), listingId);
       case EntityType.distinctPair:
         final listingId = json['listing_a_id'] as String?;

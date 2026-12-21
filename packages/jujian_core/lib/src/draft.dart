@@ -19,6 +19,7 @@ class ListingDraft {
     required this.lease,
     this.community,
     this.source,
+    this.images = const [],
     List<String>? warnings,
   }) : warnings = warnings ?? [];
 
@@ -35,6 +36,9 @@ class ListingDraft {
   /// `published_at`、`raw_text`、`raw_payload`。
   final Map<String, Object?>? source;
 
+  /// 图片的网址，只留 http 和 https 的。
+  final List<String> images;
+
   /// 规范化时没能识别而留空的内容。
   final List<String> warnings;
 
@@ -46,6 +50,7 @@ class ListingDraft {
     if (community != null) 'community': community,
     if (lease.isNotEmpty) 'lease': lease,
     if (source != null) 'source': source,
+    if (images.isNotEmpty) 'images': images,
   };
 }
 
@@ -60,6 +65,20 @@ const _communityText = {
 };
 
 const _sourceText = {'platform', 'url', 'platform_item_id'};
+
+/// 一套草稿最多带多少张图片。
+const draftImageLimit = 40;
+
+/// 可以当作图片网址的写法：http 或 https，带主机名。
+String? cleanImageUrl(Object? value) {
+  if (value is! String) return null;
+  final text = value.trim();
+  if (text.isEmpty || text.length > 2000) return null;
+  final uri = Uri.tryParse(text);
+  if (uri == null || uri.host.isEmpty) return null;
+  if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+  return uri.toString();
+}
 
 const _trueWords = {'true', '是', '有', '可以', '能', 'yes', 'y', '1'};
 const _falseWords = {'false', '否', '无', '没有', '不可以', '不能', 'no', 'n', '0'};
@@ -179,6 +198,7 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
   final lease = <String, Object?>{};
   Map<String, Object?>? community;
   Map<String, Object?>? source;
+  final images = <String>[];
 
   void field(String key, Object? value, EntityType owner) {
     if (value == null || (value is String && value.trim().isEmpty)) return;
@@ -260,6 +280,26 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
           }
         }
         if (s.isNotEmpty) source = s;
+      case 'images':
+        final v = e.value;
+        final list = v is String
+            ? v.split(RegExp(r'\s+'))
+            : (v is List ? v : null);
+        if (list == null) {
+          warnings.add('images 应为一组图片网址，已忽略');
+          break;
+        }
+        var dropped = 0;
+        for (final item in list) {
+          if (item is String && item.trim().isEmpty) continue;
+          final url = cleanImageUrl(item);
+          if (url == null) {
+            dropped++;
+          } else if (!images.contains(url) && images.length < draftImageLimit) {
+            images.add(url);
+          }
+        }
+        if (dropped > 0) warnings.add('有 $dropped 个图片网址无法识别，已忽略');
       case 'lng' || 'lat':
         final d = coordinate(e.value);
         if (d != null) listing[e.key] = d;
@@ -281,6 +321,7 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
     lease: lease,
     community: community,
     source: source,
+    images: images,
     warnings: warnings,
   );
 }

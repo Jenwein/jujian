@@ -680,9 +680,9 @@ class _AttachmentTile extends ConsumerWidget {
     final services = ref.read(servicesProvider);
     final file = services.data.fileOf(attachment);
     final theme = Theme.of(context);
-    final isImage = attachment.mediaType?.startsWith('image/') ?? false;
+    final isImage = attachment.isImage;
     return InputChip(
-      avatar: isImage && file.existsSync()
+      avatar: isImage && file != null && file.existsSync()
           ? ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: Image.file(
@@ -697,10 +697,12 @@ class _AttachmentTile extends ConsumerWidget {
             )
           : const Icon(Icons.attach_file, size: 18),
       label: Text(
-        attachment.originalName ?? attachment.path,
+        attachment.originalName ?? attachment.path ?? '',
         style: theme.textTheme.bodySmall,
       ),
-      onPressed: () => _open(context, Uri.file(file.path)),
+      onPressed: file == null
+          ? null
+          : () => _open(context, Uri.file(file.path)),
       onDeleted: () async {
         if (await confirmDialog(
               context,

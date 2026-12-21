@@ -93,6 +93,32 @@ void main() {
       db.close();
     });
 
+    test('版本 1 的数据库升级后，附件表补上图片用的列，原有内容不变', () {
+      final db = sqlite3.openInMemory();
+      db.execute('''
+        CREATE TABLE attachment (
+          id TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL, deleted_at TEXT,
+          owner_entity TEXT, owner_id TEXT, path TEXT, content_hash TEXT,
+          media_type TEXT, original_name TEXT)''');
+      db.execute(
+        "INSERT INTO attachment VALUES ('a1', '2026-12-01T00:00:00.000Z', "
+        "'2026-12-01T00:00:00.000Z', NULL, 'viewing', 'v1', "
+        "'attachments/ab/abc.jpg', 'abc', 'image/jpeg', '客厅.jpg')",
+      );
+      db.execute('PRAGMA user_version = 1');
+      migrate(db);
+      final a = decodeRow(
+        EntityType.attachment,
+        db.select('SELECT * FROM attachment').single,
+      ) as Attachment;
+      expect(a.path, 'attachments/ab/abc.jpg');
+      expect(a.isCover, isFalse);
+      expect(a.sourceUrl, isNull);
+      expect(a.isImage, isTrue);
+      db.close();
+    });
+
     test('数据库比应用新时拒绝打开', () {
       final db = sqlite3.openInMemory();
       db.execute('PRAGMA user_version = ${schemaVersion + 1}');
@@ -325,9 +351,9 @@ void main() {
       expect(a.mediaType, 'image/jpeg');
       expect(
         a.path,
-        'attachments/${a.contentHash.substring(0, 2)}/${a.contentHash}.jpg',
+        'attachments/${a.contentHash!.substring(0, 2)}/${a.contentHash}.jpg',
       );
-      expect(dir.fileOf(a).readAsBytesSync(), [1, 2, 3]);
+      expect(dir.fileOf(a)!.readAsBytesSync(), [1, 2, 3]);
       expect(f.wb.bundle(id)!.attachments.single.id, a.id);
 
       final zip = File(p.join(tmp.path, 'out', 'backup.zip'));
@@ -337,7 +363,7 @@ void main() {
       final other = Fixture();
       dir2.importBackup(other.store, zip);
       final restored = other.wb.bundle(id)!.attachments.single;
-      expect(dir2.fileOf(restored).readAsBytesSync(), [1, 2, 3]);
+      expect(dir2.fileOf(restored)!.readAsBytesSync(), [1, 2, 3]);
 
       final notBackup = File(p.join(tmp.path, 'x.zip'))
         ..writeAsStringSync('不是 zip');

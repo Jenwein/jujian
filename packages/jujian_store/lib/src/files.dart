@@ -24,6 +24,7 @@ const _mediaTypes = {
   '.png': 'image/png',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
   '.heic': 'image/heic',
   '.pdf': 'application/pdf',
   '.mp3': 'audio/mpeg',
@@ -50,9 +51,46 @@ class DataDirectory {
     logs.createSync(recursive: true);
   }
 
-  /// 附件记录里的相对路径对应的文件。
-  File fileOf(Attachment attachment) =>
-      File(p.joinAll([root.path, ...attachment.path.split('/')]));
+  /// 附件记录里的相对路径对应的文件；文件还没有保存到本地时为空。
+  File? fileOf(Attachment attachment) {
+    final path = attachment.path;
+    if (path == null) return null;
+    return File(p.joinAll([root.path, ...path.split('/')]));
+  }
+
+  /// 把一段内容存进附件目录，返回要记在附件上的 `path`、`content_hash`
+  /// 和 `media_type`。文件按内容哈希分目录存放，内容相同的只存一份。
+  /// [extension] 带点，例如 `.jpg`。
+  Map<String, Object?> storeBytes(List<int> bytes, String extension) {
+    final hash = sha256.convert(bytes).toString();
+    final ext = extension.toLowerCase();
+    final relative = 'attachments/${hash.substring(0, 2)}/$hash$ext';
+    final target = File(p.joinAll([root.path, ...relative.split('/')]));
+    if (!target.existsSync()) {
+      target.parent.createSync(recursive: true);
+      target.writeAsBytesSync(bytes, flush: true);
+    }
+    return {
+      'path': relative,
+      'content_hash': hash,
+      'media_type': _mediaTypes[ext],
+    };
+  }
+
+  /// 把一段内容登记为 [ownerEntity] 名下的附件，例如粘贴的截图。
+  Attachment addBytes(
+    Workbench workbench,
+    List<int> bytes, {
+    required String name,
+    required EntityType ownerEntity,
+    required String ownerId,
+    String actor = Actor.user,
+  }) => workbench.addAttachment({
+    'owner_entity': ownerEntity.code,
+    'owner_id': ownerId,
+    ...storeBytes(bytes, p.extension(name)),
+    'original_name': name,
+  }, actor: actor).$1;
 
   /// 把 [source] 复制进附件目录并登记为 [ownerEntity] 名下的附件。
   /// 文件按内容哈希分目录存放，内容相同的文件只存一份。
@@ -62,25 +100,14 @@ class DataDirectory {
     required EntityType ownerEntity,
     required String ownerId,
     String actor = Actor.user,
-  }) {
-    final bytes = source.readAsBytesSync();
-    final hash = sha256.convert(bytes).toString();
-    final ext = p.extension(source.path).toLowerCase();
-    final relative = 'attachments/${hash.substring(0, 2)}/$hash$ext';
-    final target = File(p.joinAll([root.path, ...relative.split('/')]));
-    if (!target.existsSync()) {
-      target.parent.createSync(recursive: true);
-      target.writeAsBytesSync(bytes, flush: true);
-    }
-    return workbench.addAttachment({
-      'owner_entity': ownerEntity.code,
-      'owner_id': ownerId,
-      'path': relative,
-      'content_hash': hash,
-      'media_type': _mediaTypes[ext],
-      'original_name': p.basename(source.path),
-    }, actor: actor).$1;
-  }
+  }) => addBytes(
+    workbench,
+    source.readAsBytesSync(),
+    name: p.basename(source.path),
+    ownerEntity: ownerEntity,
+    ownerId: ownerId,
+    actor: actor,
+  );
 
   /// 把全部数据和附件导出成一个 zip 文件。
   void exportAll(Store store, File target) {

@@ -1144,10 +1144,14 @@ class Attachment extends Entity {
     super.deletedAt,
     required this.ownerEntity,
     required this.ownerId,
-    required this.path,
-    required this.contentHash,
+    this.path,
+    this.contentHash,
     this.mediaType,
     this.originalName,
+    this.sourceUrl,
+    this.caption,
+    this.room,
+    this.isCover = false,
   });
 
   factory Attachment.fromJson(Map<String, Object?> json) {
@@ -1159,22 +1163,45 @@ class Attachment extends Entity {
       deletedAt: r.timeOrNull('deleted_at'),
       ownerEntity: r.str('owner_entity'),
       ownerId: r.str('owner_id'),
-      path: r.str('path'),
-      contentHash: r.str('content_hash'),
+      path: r.strOrNull('path'),
+      contentHash: r.strOrNull('content_hash'),
       mediaType: r.strOrNull('media_type'),
       originalName: r.strOrNull('original_name'),
+      sourceUrl: r.strOrNull('source_url'),
+      caption: r.strOrNull('caption'),
+      room: r.codedOrNull(ImageRoom.values, 'room'),
+      isCover: r.boolOrNull('is_cover') ?? false,
     );
   }
 
-  /// 附件挂在哪种记录上：`source_record` 或 `viewing`。
+  /// 附件挂在哪种记录上：`source_record`、`viewing` 或 `listing`。
   final String ownerEntity;
   final String ownerId;
 
-  /// 相对于应用数据目录的路径。
-  final String path;
-  final String contentHash;
+  /// 相对于应用数据目录的路径。文件还没有保存到本地时为空。
+  final String? path;
+  final String? contentHash;
   final String? mediaType;
   final String? originalName;
+
+  /// 图片在平台上的原始网址。
+  final String? sourceUrl;
+
+  /// 说明。
+  final String? caption;
+
+  /// 图片拍的是哪里。
+  final ImageRoom? room;
+
+  /// 是不是房源的封面。
+  final bool isCover;
+
+  /// 文件是否已经保存在本地。
+  bool get isSaved => path != null;
+
+  /// 是不是图片：已保存的看文件类型，只有网址的都是图片。
+  bool get isImage =>
+      mediaType?.startsWith('image/') ?? (path == null && sourceUrl != null);
 
   @override
   EntityType get type => EntityType.attachment;
@@ -1187,6 +1214,10 @@ class Attachment extends Entity {
     'content_hash': contentHash,
     'media_type': mediaType,
     'original_name': originalName,
+    'source_url': sourceUrl,
+    'caption': caption,
+    'room': room?.code,
+    'is_cover': isCover,
   };
 }
 

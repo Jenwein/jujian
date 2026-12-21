@@ -32,6 +32,15 @@ abstract final class SHistory {
   static String contactLinked(String contact) => '关联$contact';
   static String contactUnlinked(String contact) => '移出$contact';
   static String attachmentAdded(String name) => '添加附件“$name”';
+  static String imageAdded(String name) =>
+      name.isEmpty ? '添加图片' : '添加图片“$name”';
+  static const platformImageAdded = '登记平台上的图片';
+  static const imageSaved = '把平台上的图片保存到本地';
+  static const coverSet = '把一张图片设为封面';
+  static const coverUnset = '取消一张图片的封面';
+  static const imageMoved = '调整图片挂在哪条记录上';
+  static const imageRoom = '图片的房间';
+  static const imageCaption = '图片的说明';
   static String sourceWith(String source, String platform) =>
       '$source（$platform）';
   static String criterion(String resident, String kind, String text) =>

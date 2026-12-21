@@ -59,7 +59,7 @@ claude mcp add --transport http jujian http://127.0.0.1:17800/mcp --header "Auth
 | `list_projects` | 列出找房项目 | 无 |
 | `get_project` | 项目详情，含居住者、通勤目的地、硬性条件和偏好 | `project_id` |
 | `list_listings` | 列出房源摘要 | `project_id`，可选 `status`、`text`、`cursor` |
-| `get_listing` | 房源的完整信息：全部字段、租赁条款、字段出处、风险项、来源记录、看房记录、通勤结果、联系人 | `listing_id` |
+| `get_listing` | 房源的完整信息：全部字段、租赁条款、字段出处、风险项、来源记录、看房记录、图片清单、通勤结果、联系人 | `listing_id` |
 | `get_cost_breakdown` | 月均总成本和入住首付的逐项明细及“不含”清单 | `listing_id` |
 | `list_unknowns` | 房源还缺的字段、状态为“还不知道”的风险项，以及对应的提问 | `listing_id` |
 | `check_criteria` | 每位居住者的每条硬性条件，对该房源是满足、按已知信息满足（还有费用未知）、不满足还是无法判断 | `listing_id` |
@@ -76,6 +76,7 @@ claude mcp add --transport http jujian http://127.0.0.1:17800/mcp --header "Auth
 | `create_listing` | 新建房源，同时创建一条 `origin = ai` 的来源记录 | `project_id`、房源字段、`source`（平台、链接、原文） |
 | `update_listing` | 修改房源字段和租赁条款 | `listing_id`、要改的字段，可选 `stated_by`、`stated_at` |
 | `set_listing_status` | 修改进度状态；改为淘汰时必须带原因 | `listing_id`、`status`，可选 `reject_reason` |
+| `set_availability` | 标记是否还在出租，并把确认时间记为现在 | `listing_id`、`availability` |
 | `add_note` | 追加备注 | `listing_id`、`text` |
 | `set_risk_check` | 设置风险项的状态和备注 | `listing_id`、`item_key`、`state`，可选 `note` |
 | `add_viewing` | 添加看房安排或看房记录 | `listing_id`、时间、方式、笔记 |
@@ -84,6 +85,8 @@ claude mcp add --transport http jujian http://127.0.0.1:17800/mcp --header "Auth
 | `undo_change` | 撤销本客户端产生的一个批次 | `batch_id` |
 
 每个写入工具的结果里包含 `batch_id`。
+
+图片清单里每张图片有来历（来源记录里平台上的图片，或用户自己添加的）、平台、时间、房间、说明、是否已保存到本地、是否封面，不含图片内容。MCP 不提供添加和删除图片的工具，`create_listing` 不接受图片。
 
 ### 数据源
 

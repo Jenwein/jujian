@@ -189,6 +189,10 @@ const Map<EntityType, Map<String, Col>> entityColumns = {
     'content_hash': _t,
     'media_type': _t,
     'original_name': _t,
+    'source_url': _t,
+    'caption': _t,
+    'room': _t,
+    'is_cover': _b,
   },
   EntityType.distinctPair: {'listing_a_id': _t, 'listing_b_id': _t},
 };
@@ -241,8 +245,30 @@ void _v1(Database db) {
   }
 }
 
+/// 版本 1 建表时附件表有的列。
+const _v1AttachmentColumns = {
+  'owner_entity',
+  'owner_id',
+  'path',
+  'content_hash',
+  'media_type',
+  'original_name',
+};
+
+/// 附件表补上图片用的列：原始网址、说明、房间、是否封面。
+void _v2(Database db) {
+  final have = {
+    for (final row in db.select('PRAGMA table_info(attachment)'))
+      row['name'] as String,
+  };
+  for (final c in entityColumns[EntityType.attachment]!.entries) {
+    if (_v1AttachmentColumns.contains(c.key) || have.contains(c.key)) continue;
+    db.execute('ALTER TABLE attachment ADD COLUMN ${c.key} ${c.value.sqlType}');
+  }
+}
+
 /// 按顺序排列的迁移；第 n 项把数据库从版本 n 升到 n+1。
-const List<void Function(Database db)> migrations = [_v1];
+const List<void Function(Database db)> migrations = [_v1, _v2];
 
 /// 当前的数据库版本。
 int get schemaVersion => migrations.length;

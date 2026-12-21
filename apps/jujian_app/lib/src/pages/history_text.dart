@@ -6,7 +6,6 @@ import 'package:jujian_store/jujian_store.dart';
 import '../strings/common.dart';
 import '../strings/detail.dart';
 import '../strings/history.dart';
-import '../strings/listings.dart';
 import '../widgets/common.dart';
 
 /// 按类型和标识取一条记录的内容，已删除的也能取到；找不到时返回空。
@@ -22,7 +21,7 @@ const _listingExtraLabels = {
   'status': SDetail.status,
   'reject_reason': SDetail.rejectReason,
   'community_id': SDetail.community,
-  'availability': SLib.colAvailability,
+  'availability': SDetail.availability,
 };
 
 /// 换了归属、重算时间这类改动不单独说明。
@@ -37,6 +36,10 @@ const _silentFields = {
   'lat',
   'city_code',
   'district_code',
+  'availability_checked_at',
+  'owner_entity',
+  'content_hash',
+  'media_type',
 };
 
 String _short(Object? value) {
@@ -240,11 +243,15 @@ List<String> describeBatch(ChangeBatch batch, RecordLookup lookup) {
             say(SHistory.contactLinked(name));
           }
         case EntityType.attachment:
-          say(
-            SHistory.attachmentAdded(
-              json?['original_name'] as String? ?? e.entity.label,
-            ),
-          );
+          final original = json?['original_name'] as String?;
+          if (original == null && json?['source_url'] != null) {
+            say(SHistory.platformImageAdded);
+          } else if ((json?['media_type'] as String?)?.startsWith('image/') ??
+              false) {
+            say(SHistory.imageAdded(original ?? ''));
+          } else {
+            say(SHistory.attachmentAdded(original ?? e.entity.label));
+          }
         case EntityType.distinctPair:
           say(SHistory.distinctPair);
         default:
@@ -272,6 +279,9 @@ List<String> describeBatch(ChangeBatch batch, RecordLookup lookup) {
 
     if (e.field == 'updated_at') continue;
 
+    if (_silentFields.contains(e.field) && e.entity == EntityType.listing) {
+      continue;
+    }
     if (e.entity == EntityType.listing || e.entity == EntityType.lease) {
       final label =
           fieldSpec(e.field)?.label ?? _listingExtraLabels[e.field] ?? e.field;
@@ -306,6 +316,26 @@ List<String> describeBatch(ChangeBatch batch, RecordLookup lookup) {
             SHistory.minutes(e.newValue ?? ''),
           ),
         );
+      case (EntityType.attachment, 'path'):
+        say(SHistory.imageSaved);
+      case (EntityType.attachment, 'is_cover'):
+        say(e.newValue == true ? SHistory.coverSet : SHistory.coverUnset);
+      case (EntityType.attachment, 'owner_id'):
+        say(SHistory.imageMoved);
+      case (EntityType.attachment, 'room'):
+        say(
+          SHistory.changed(
+            SHistory.imageRoom,
+            e.oldValue == null
+                ? SHistory.none
+                : _coded(ImageRoom.values, e.oldValue),
+            e.newValue == null
+                ? SHistory.none
+                : _coded(ImageRoom.values, e.newValue),
+          ),
+        );
+      case (EntityType.attachment, 'caption'):
+        say(SHistory.changed(SHistory.imageCaption, from(), to()));
       case (EntityType.fieldClaim, 'verified') when json != null:
         say(
           e.newValue == true

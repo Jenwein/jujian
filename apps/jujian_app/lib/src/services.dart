@@ -9,6 +9,7 @@ import 'package:jujian_store/jujian_store.dart';
 import 'package:path/path.dart' as p;
 
 import 'fonts.dart';
+import 'image_fetch.dart';
 import 'settings.dart';
 
 const _tokenKey = 'mcp_token';
@@ -147,18 +148,25 @@ class AppServices {
     required this.store,
     required this.settings,
     required SecretStore secrets,
+    ImageFetch? fetchImage,
   }) : workbench = Workbench(store) {
     mcp = McpController(workbench, settings, secrets);
+    images = ImageSaver(workbench, data, fetch: fetchImage);
   }
 
   /// 打开数据目录里的数据库并装配各部件。
-  factory AppServices.open(Directory root, {SecretStore? secrets}) {
+  factory AppServices.open(
+    Directory root, {
+    SecretStore? secrets,
+    ImageFetch? fetchImage,
+  }) {
     final data = DataDirectory(root)..ensure();
     return AppServices(
       data: data,
       store: Store.open(data.database.path),
       settings: AppSettings(File(p.join(root.path, 'settings.json'))),
       secrets: secrets ?? SystemSecretStore(),
+      fetchImage: fetchImage,
     );
   }
 
@@ -167,6 +175,9 @@ class AppServices {
   final Workbench workbench;
   final AppSettings settings;
   late final McpController mcp;
+
+  /// 把平台上的图片保存到本地。
+  late final ImageSaver images;
 
   /// 导入备份前自动保存当前数据的位置。
   File autoBackupFile(DateTime now) {
@@ -179,6 +190,7 @@ class AppServices {
 
   Future<void> dispose() async {
     await mcp.dispose();
+    images.dispose();
     store.close();
   }
 }

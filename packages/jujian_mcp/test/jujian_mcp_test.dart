@@ -28,6 +28,7 @@ void main() {
         'create_listing',
         'update_listing',
         'set_listing_status',
+        'set_availability',
         'add_note',
         'set_risk_check',
         'add_viewing',
@@ -343,6 +344,7 @@ void main() {
         }),
         f.call('update_listing', {'listing_id': id, 'elevator': true}),
         f.call('set_listing_status', {'listing_id': id, 'status': 'contacted'}),
+        f.call('set_availability', {'listing_id': id, 'availability': 'gone'}),
         f.call('add_note', {'listing_id': id, 'text': '中介说可以谈'}),
         f.call('set_risk_check', {
           'listing_id': id,
@@ -423,6 +425,70 @@ void main() {
         () => f.call('update_listing', {'listing_id': id, 'verified': true}),
         throwsA(isA<ToolException>()),
       );
+    });
+
+    test('标记是否在租：记下确认时间，可以撤销，不认识的取值被拒绝', () {
+      final f = Fixture();
+      final id = f.create();
+      final r = f.call('set_availability', {
+        'listing_id': id,
+        'availability': 'gone',
+      });
+      expect(r['availability_text'], '已下架');
+      final l = f.wb.bundle(id)!.listing;
+      expect(l.availability, Availability.gone);
+      expect(l.availabilityCheckedAt, isNotNull);
+      final summary =
+          (f.call('list_listings', {'project_id': f.projectId})['listings']
+                      as List)
+                  .single
+              as Json;
+      expect(summary['availability_text'], '已下架');
+      expect(
+        () => f.call('set_availability', {
+          'listing_id': id,
+          'availability': 'sold',
+        }),
+        throwsA(isA<ToolException>()),
+      );
+      f.call('undo_change', {'batch_id': r['batch_id']});
+      expect(f.wb.bundle(id)!.listing.availability, Availability.unknown);
+    });
+
+    test('图片：读取房源时给出清单，不能经工具添加', () {
+      final f = Fixture();
+      final id = f.create({
+        'images': ['https://example.com/a.jpg'],
+      });
+      expect(f.wb.bundle(id)!.images, isEmpty, reason: 'AI 新建房源时不收图片');
+
+      final source = f.wb.bundle(id)!.sources.single;
+      f.wb.addAttachment({
+        'owner_entity': EntityType.sourceRecord.code,
+        'owner_id': source.id,
+        'source_url': 'https://example.com/b.jpg',
+      });
+      final own = f.wb.addAttachment({
+        'owner_entity': EntityType.listing.code,
+        'owner_id': id,
+        'path': 'attachments/ab/abc.jpg',
+        'content_hash': 'abc',
+        'media_type': 'image/jpeg',
+      }).$1;
+      f.wb.updateImage(own.id, {'caption': '主卧朝南', 'room': 'bedroom'});
+
+      final images =
+          (f.call('get_listing', {'listing_id': id})['images'] as List)
+              .cast<Json>();
+      expect(images, hasLength(2));
+      expect(images[0]['from'], 'source_record');
+      expect(images[0]['platform'], '示例平台');
+      expect(images[0]['saved_locally'], isFalse);
+      expect(images[1]['from'], 'own');
+      expect(images[1]['room_text'], '卧室');
+      expect(images[1]['caption'], '主卧朝南');
+      expect(images[1]['is_cover'], isTrue);
+      expect(images[1].keys, isNot(contains('path')));
     });
 
     test('改为淘汰必须带原因', () {
@@ -616,7 +682,7 @@ void main() {
         'method': 'tools/list',
       });
       final tools = ((list as Map)['result'] as Map)['tools'] as List;
-      expect(tools, hasLength(21));
+      expect(tools, hasLength(22));
 
       final (_, called) = await post({
         'jsonrpc': '2.0',

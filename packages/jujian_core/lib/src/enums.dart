@@ -142,6 +142,24 @@ enum Availability implements Coded {
   final String label;
 }
 
+/// 图片拍的是哪里。
+enum ImageRoom implements Coded {
+  livingRoom('living_room', '客厅'),
+  bedroom('bedroom', '卧室'),
+  kitchen('kitchen', '厨房'),
+  bathroom('bathroom', '卫生间'),
+  balcony('balcony', '阳台'),
+  exterior('exterior', '外观'),
+  floorPlan('floor_plan', '户型图'),
+  other('other', '其他');
+
+  const ImageRoom(this.code, this.label);
+  @override
+  final String code;
+  @override
+  final String label;
+}
+
 enum RoomKind implements Coded {
   master('master', '主卧'),
   secondary('secondary', '次卧'),
