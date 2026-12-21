@@ -1,0 +1,428 @@
+/// 并排对比：逐字段的表格、分维度结论和加权排名。
+library;
+
+import 'criteria.dart';
+import 'entities.dart';
+import 'enums.dart';
+import 'evaluate.dart';
+import 'fields.dart';
+import 'format.dart';
+import 'risk.dart';
+
+/// 对比最少和最多可以放几套房源。
+const compareMin = 2;
+const compareMax = 5;
+
+class CompareCell {
+  const CompareCell(this.text, {this.unknown = false, this.bad = false});
+
+  const CompareCell.unknown() : text = unknownText, unknown = true, bad = false;
+
+  final String text;
+  final bool unknown;
+
+  /// 需要标红的单元格：不满足的硬性条件、有问题的风险项。
+  final bool bad;
+}
+
+class CompareRow {
+  const CompareRow(this.label, this.cells);
+
+  final String label;
+  final List<CompareCell> cells;
+
+  /// 各套房源在这一行的取值是否不同。
+  bool get differs => cells.map((c) => c.text).toSet().length > 1;
+}
+
+class CompareSection {
+  const CompareSection(this.key, this.title, this.rows);
+
+  final String key;
+  final String title;
+  final List<CompareRow> rows;
+}
+
+class RankEntry {
+  const RankEntry(this.listingId, this.title, this.rank, this.detail);
+
+  final String listingId;
+  final String title;
+
+  /// 名次，从 1 开始，并列时相同；无法排序时为空。
+  final int? rank;
+  final String detail;
+}
+
+/// 一个维度的结论。通勤和加权排名按居住者各有一份。
+class DimensionResult {
+  const DimensionResult({
+    required this.key,
+    required this.title,
+    this.residentName,
+    required this.ranked,
+    required this.basis,
+    required this.entries,
+  });
+
+  final String key;
+  final String title;
+  final String? residentName;
+
+  /// 是否给出了排序；没有评分时只列事实。
+  final bool ranked;
+
+  /// 排序依据的说明。
+  final String basis;
+  final List<RankEntry> entries;
+}
+
+class Comparison {
+  const Comparison({
+    required this.listings,
+    required this.sections,
+    required this.conclusions,
+    required this.weighted,
+  });
+
+  final List<ListingEval> listings;
+  final List<CompareSection> sections;
+  final List<DimensionResult> conclusions;
+
+  /// 每位设置了偏好的居住者的加权排名，仅供参考。
+  final List<DimensionResult> weighted;
+}
+
+/// 按 [score] 从小到大排名；[score] 为空的排在最后且没有名次。
+List<RankEntry> _rank(
+  List<ListingEval> evals,
+  num? Function(ListingEval e) score,
+  String Function(ListingEval e) detail,
+) {
+  final scored = [
+    for (final e in evals)
+      if (score(e) != null) e,
+  ]..sort((a, b) => score(a)!.compareTo(score(b)!));
+  final out = <RankEntry>[];
+  int? rank;
+  num? last;
+  for (var i = 0; i < scored.length; i++) {
+    final s = score(scored[i])!;
+    if (last == null || s != last) rank = i + 1;
+    last = s;
+    final e = scored[i];
+    out.add(RankEntry(e.listing.id, e.listing.title, rank, detail(e)));
+  }
+  for (final e in evals) {
+    if (score(e) == null) {
+      out.add(RankEntry(e.listing.id, e.listing.title, null, detail(e)));
+    }
+  }
+  return out;
+}
+
+CompareCell _fieldCell(FieldSpec f, ListingEval e) {
+  if (!f.appliesTo(e.listing)) return const CompareCell('不适用');
+  final json = f.owner == EntityType.lease
+      ? e.bundle.lease.toJson()
+      : e.listing.toJson();
+  final v = json[f.key];
+  return v == null ? const CompareCell.unknown() : CompareCell(f.format(v));
+}
+
+CompareCell _text(String? v) =>
+    v == null || v.isEmpty ? const CompareCell.unknown() : CompareCell(v);
+
+String _costText(ListingEval e, bool monthly) {
+  final s = monthly ? e.cost.monthlyTotal : e.cost.moveInCost;
+  final ex = s.excludedText;
+  return ex == null ? formatMoney(s.total) : '${formatMoney(s.total)}（$ex）';
+}
+
+Comparison compareListings(List<ListingEval> evals) {
+  if (evals.length < compareMin || evals.length > compareMax) {
+    throw ArgumentError('对比需要 $compareMin 到 $compareMax 套房源');
+  }
+  final residents = evals.first.checks.map((c) => c.resident).toList();
+
+  // 硬性条件
+  final hardRows = <CompareRow>[];
+  for (var ri = 0; ri < residents.length; ri++) {
+    final hard = evals.first.checks[ri].hard;
+    for (var ci = 0; ci < hard.length; ci++) {
+      hardRows.add(
+        CompareRow(
+          '${residents[ri].name}：${describeCriterion(hard[ci].criterion)}',
+          [
+            for (final e in evals)
+              () {
+                final r = e.checks[ri].hard[ci];
+                return CompareCell(
+                  '${r.verdict.label}（${r.actualText}）',
+                  unknown: r.verdict == Verdict.unknown,
+                  bad: r.verdict == Verdict.violated,
+                );
+              }(),
+          ],
+        ),
+      );
+    }
+  }
+
+  // 成本
+  final costRows = <CompareRow>[
+    CompareRow('月均总成本', [
+      for (final e in evals) CompareCell(_costText(e, true)),
+    ]),
+    CompareRow('入住首付', [
+      for (final e in evals) CompareCell(_costText(e, false)),
+    ]),
+    for (final f in listingFields)
+      if (f.group == FieldGroup.fees || f.group == FieldGroup.terms)
+        CompareRow(f.label, [for (final e in evals) _fieldCell(f, e)]),
+  ];
+
+  // 通勤
+  final commuteRows = <CompareRow>[];
+  for (final r in residents) {
+    for (var i = 0; i < r.destinations.length; i++) {
+      commuteRows.add(
+        CompareRow('${r.name} → ${r.destinations[i].name}', [
+          for (final e in evals)
+            () {
+              final m = e.bundle.commuteOf(r.id, i)?.minutes;
+              return m == null
+                  ? const CompareCell.unknown()
+                  : CompareCell('$m 分钟');
+            }(),
+        ]),
+      );
+    }
+  }
+
+  // 房屋
+  final houseRows = <CompareRow>[
+    for (final f in listingFields)
+      if (f.key == 'rental_type' ||
+          f.key == 'landlord_type' ||
+          f.group == FieldGroup.house ||
+          f.group == FieldGroup.shared ||
+          f.key == 'condition_rating')
+        if (evals.any((e) => f.appliesTo(e.listing)))
+          CompareRow(f.label, [for (final e in evals) _fieldCell(f, e)]),
+  ];
+
+  // 小区
+  CompareRow community(String label, String? Function(Community c) get) =>
+      CompareRow(label, [
+        for (final e in evals)
+          e.bundle.community == null
+              ? const CompareCell.unknown()
+              : _text(get(e.bundle.community!)),
+      ]);
+  final subway = fieldSpec('subway_station')!;
+  final walk = fieldSpec('subway_walk_minutes')!;
+  final communityRows = <CompareRow>[
+    community('小区', (c) => c.name),
+    community('区县', (c) => c.districtName),
+    community('商圈', (c) => c.businessArea),
+    community('建成年份', (c) => c.buildYear?.toString()),
+    community('物业公司', (c) => c.propertyCompany),
+    community('供暖方式', (c) => c.heating?.label),
+    community(
+      '小区环境评分',
+      (c) => c.userRating == null ? null : '${c.userRating} 分',
+    ),
+    CompareRow(subway.label, [for (final e in evals) _fieldCell(subway, e)]),
+    CompareRow(walk.label, [for (final e in evals) _fieldCell(walk, e)]),
+  ];
+
+  // 风险
+  final riskRows = <CompareRow>[
+    for (final item in riskItems)
+      if (evals.any((e) => item.appliesTo(e.listing)))
+        CompareRow(item.label, [
+          for (final e in evals)
+            () {
+              if (!item.appliesTo(e.listing)) return const CompareCell('不适用');
+              final (_, state, note) = e.risks.firstWhere(
+                (r) => r.$1.key == item.key,
+              );
+              final text = note == null || note.isEmpty
+                  ? state.label
+                  : '${state.label}（$note）';
+              return CompareCell(
+                text,
+                unknown: state == RiskState.unknown,
+                bad: state == RiskState.problem,
+              );
+            }(),
+        ]),
+  ];
+
+  final sections = [
+    if (hardRows.isNotEmpty) CompareSection('hard', '硬性条件', hardRows),
+    CompareSection('cost', '成本', costRows),
+    if (commuteRows.isNotEmpty) CompareSection('commute', '通勤', commuteRows),
+    CompareSection('house', '房屋', houseRows),
+    CompareSection('community', '小区', communityRows),
+    CompareSection('risk', '风险', riskRows),
+  ];
+
+  // 分维度结论
+  final conclusions = <DimensionResult>[];
+  for (final r in residents) {
+    if (r.destinations.isEmpty) continue;
+    int? total(ListingEval e) {
+      var sum = 0;
+      for (var i = 0; i < r.destinations.length; i++) {
+        final m = e.bundle.commuteOf(r.id, i)?.minutes;
+        if (m == null) return null;
+        sum += m;
+      }
+      return sum;
+    }
+
+    conclusions.add(
+      DimensionResult(
+        key: 'commute',
+        title: '通勤',
+        residentName: r.name,
+        ranked: true,
+        basis: r.destinations.length == 1
+            ? '按到${r.destinations.first.name}的单程时长从短到长排；时长未知的排在最后'
+            : '按到各目的地的单程时长之和从短到长排；有时长未知的排在最后',
+        entries: _rank(evals, total, (e) {
+          return [
+            for (var i = 0; i < r.destinations.length; i++)
+              '${r.destinations[i].name} '
+                  '${e.bundle.commuteOf(r.id, i)?.minutes?.toString() ?? unknownText}'
+                  '${e.bundle.commuteOf(r.id, i)?.minutes == null ? '' : ' 分钟'}',
+          ].join('，');
+        }),
+      ),
+    );
+  }
+
+  conclusions.add(
+    DimensionResult(
+      key: 'cost',
+      title: '成本',
+      ranked: true,
+      basis: '按月均总成本从低到高排；月租未知的排在最后',
+      entries: _rank(
+        evals,
+        (e) => e.cost.monthlyTotal.hasBasis ? e.cost.monthlyTotal.total : null,
+        (e) => '月均 ${_costText(e, true)}；入住首付 ${_costText(e, false)}',
+      ),
+    ),
+  );
+
+  String houseFacts(ListingEval e) {
+    final l = e.listing;
+    return [
+      if (l.bedrooms != null) '${l.bedrooms} 室',
+      if (l.areaSqm != null) '${formatNumber(l.areaSqm!)} 平方米',
+      if (l.isRoom && l.roomAreaSqm != null)
+        '房间 ${formatNumber(l.roomAreaSqm!)} 平方米',
+      if (l.floor != null) '${l.floor} 楼',
+      if (l.elevator != null) l.elevator! ? '有电梯' : '无电梯',
+      if (l.orientation != null) '朝向${l.orientation!.label}',
+      if (l.decoration != null) l.decoration!.label,
+      if (l.conditionRating != null) '评分 ${l.conditionRating} 分',
+    ].join('，');
+  }
+
+  final houseRated = evals.any((e) => e.listing.conditionRating != null);
+  conclusions.add(
+    DimensionResult(
+      key: 'house',
+      title: '房屋条件',
+      ranked: houseRated,
+      basis: houseRated ? '按房屋条件评分从高到低排；没有评分的排在最后' : '还没有房屋条件评分，只列事实',
+      entries: _rank(
+        evals,
+        (e) => houseRated && e.listing.conditionRating != null
+            ? -e.listing.conditionRating!
+            : null,
+        (e) => houseFacts(e).isEmpty ? '信息未知' : houseFacts(e),
+      ),
+    ),
+  );
+
+  String communityFacts(ListingEval e) {
+    final c = e.bundle.community;
+    if (c == null) return '小区未知';
+    return [
+      c.name,
+      if (c.buildYear != null) '${c.buildYear} 年建成',
+      if (c.heating != null) c.heating!.label,
+      if (e.listing.subwayStation != null)
+        '近${e.listing.subwayStation}'
+            '${e.listing.subwayWalkMinutes == null ? '' : '（步行 ${e.listing.subwayWalkMinutes} 分钟）'}',
+      if (c.userRating != null) '评分 ${c.userRating} 分',
+    ].join('，');
+  }
+
+  final communityRated = evals.any(
+    (e) => e.bundle.community?.userRating != null,
+  );
+  conclusions.add(
+    DimensionResult(
+      key: 'community',
+      title: '小区环境',
+      ranked: communityRated,
+      basis: communityRated ? '按小区环境评分从高到低排；没有评分的排在最后' : '还没有小区环境评分，只列事实',
+      entries: _rank(
+        evals,
+        (e) => communityRated && e.bundle.community?.userRating != null
+            ? -e.bundle.community!.userRating!
+            : null,
+        communityFacts,
+      ),
+    ),
+  );
+
+  conclusions.add(
+    DimensionResult(
+      key: 'risk',
+      title: '风险',
+      ranked: true,
+      basis: '按“有问题”的项数从少到多排，其次按“还不知道”的项数',
+      entries: _rank(
+        evals,
+        (e) => e.riskProblemCount * 1000 + e.riskUnknownCount,
+        (e) => '有问题 ${e.riskProblemCount} 项，还不知道 ${e.riskUnknownCount} 项',
+      ),
+    ),
+  );
+
+  // 加权排名
+  final weighted = <DimensionResult>[];
+  for (var ri = 0; ri < residents.length; ri++) {
+    if (evals.first.checks[ri].soft.isEmpty) continue;
+    weighted.add(
+      DimensionResult(
+        key: 'weighted',
+        title: '加权排名（仅供参考）',
+        residentName: residents[ri].name,
+        ranked: true,
+        basis: '按满足的偏好的权重占全部权重的比例从高到低排；无法判断的偏好不得分',
+        entries: _rank(evals, (e) => -(e.checks[ri].softScore ?? 0), (e) {
+          final c = e.checks[ri];
+          final pct = ((c.softScore ?? 0) * 100).round();
+          return c.softUnknownCount == 0
+              ? '得分 $pct%'
+              : '得分 $pct%，有 ${c.softUnknownCount} 条偏好无法判断';
+        }),
+      ),
+    );
+  }
+
+  return Comparison(
+    listings: evals,
+    sections: sections,
+    conclusions: conclusions,
+    weighted: weighted,
+  );
+}
