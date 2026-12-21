@@ -34,18 +34,20 @@
 ```
 dart format --output=none --set-exit-if-changed .
 flutter analyze
-flutter test
+flutter test apps/jujian_app packages/jujian_core packages/jujian_store packages/jujian_mcp
 ```
 
 - 涉及界面的改动，在 Windows 上构建并启动应用实际检查：
 
 ```
+cd apps/jujian_app
 flutter build windows
 ```
 
 - Linux 构建在 WSL Ubuntu-24.04 里验证：
 
 ```
+cd apps/jujian_app
 flutter build linux
 ```
 

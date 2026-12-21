@@ -1,0 +1,15 @@
+name: jujian_mcp
+description: 居见的 MCP 工具和提示词模板。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  jujian_core: any
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

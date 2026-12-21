@@ -1,0 +1,15 @@
+name: jujian_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.3
+
+workspace:
+  - apps/jujian_app
+  - packages/jujian_core
+  - packages/jujian_store
+  - packages/jujian_mcp
+  - tools/jujian_mcp_bridge
+
+dev_dependencies:
+  lints: ^6.0.0

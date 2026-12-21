@@ -1,0 +1,10 @@
+.dart_tool/
+.pub-cache/
+.pub/
+build/
+coverage/
+*.log
+.DS_Store
+.idea/
+*.iml
+.flutter-plugins-dependencies

@@ -1,0 +1,12 @@
+name: jujian_core
+description: 居见的数据模型和计算规则。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

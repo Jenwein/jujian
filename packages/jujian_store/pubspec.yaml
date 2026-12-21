@@ -1,0 +1,15 @@
+name: jujian_store
+description: 居见的数据库、写入入口和修改历史。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  jujian_core: any
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
