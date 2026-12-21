@@ -148,6 +148,23 @@ void main() {
       expect(cost.total, 650000);
       expect(cost.excluded, contains('首期租金（付款周期未知）'));
       expect(cost.hasBasis, isFalse);
+      expect(cost.missingBasis, ['付款周期']);
+      expect(cost.unknownReason, '还不知道付款周期，无法计算');
+      expect(cost.briefText, '未知');
+    });
+
+    test('日付时首期按一天算', () {
+      final cost = computeCost(
+        project: project(),
+        residentCount: 1,
+        lease: lease('l1', {
+          'monthly_rent': 600000,
+          'deposit_amount': 100000,
+          'pay_cycle_months': 0,
+        }),
+      ).moveInCost;
+      expect(cost.hasBasis, isTrue);
+      expect(cost.total, 100000 + 20000);
     });
   });
 }

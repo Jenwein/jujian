@@ -51,7 +51,6 @@ abstract final class SDetail {
   static const moveInCost = '入住首付';
   static const costNoBasis = '未知';
   static const excluded = '不含';
-  static const costNoBasisHint = '还不知道月租，无法计算';
 
   static const hardCriteria = '硬性条件';
   static const noResidents = '还没有居住者，到“需求”页添加';
@@ -62,6 +61,12 @@ abstract final class SDetail {
   static const noDestinations = '还没有通勤目的地，到“需求”页添加';
   static const commuteMinutes = '单程时长（分钟），留空表示还不知道';
   static const fill = '填写';
+  static const modify = '修改';
+  static const summaryNoCommute = '还没有通勤目的地';
+  static const summaryUnknown = '还不知道的';
+  static String summaryUnknownCounts(int key, int risk) =>
+      '关键信息 $key 项 · 风险 $risk 项';
+  static String summaryOtherUnknown(int n) => '其他信息 $n 项';
   static String minutes(int m) => '$m 分钟';
 
   static const risks = '风险清单';

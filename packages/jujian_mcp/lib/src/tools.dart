@@ -73,6 +73,13 @@ Json _fieldSchema(FieldSpec f) {
     case FieldKind.date:
       return _str('${f.label}，格式 YYYY-MM-DD');
     case FieldKind.integer:
+      if (f.key == 'pay_cycle_months') {
+        return _int(
+          '${f.label}，每次付几个月：'
+          '${standardPayCycles.map((m) => '$m ${payCycleLabel(m)}').join(' / ')}，'
+          '其他周期直接写月数',
+        );
+      }
       return _int('${f.label}$unit');
     case FieldKind.decimal:
       return {'type': 'number', 'description': '${f.label}$unit'};
@@ -158,9 +165,10 @@ Json _strip(Json json) => {
 
 Json _cost(CostSummary s) => {
   'amount': s.total,
-  'text': formatMoney(s.total),
+  'text': s.briefText,
   'excluded': s.excluded,
   'basis_known': s.hasBasis,
+  'unknown_reason': ?s.unknownReason,
   'lines': [
     for (final l in s.lines)
       {'label': l.label, 'amount': l.amount, 'detail': ?l.detail},
@@ -169,8 +177,17 @@ Json _cost(CostSummary s) => {
 
 Json _costBrief(CostSummary s) => {
   'amount': s.total,
-  'text': formatMoney(s.total),
+  'text': s.briefText,
   'excluded': s.excluded,
+  'basis_known': s.hasBasis,
+};
+
+Json _lease(Lease lease) => {
+  ..._strip(lease.toJson())
+    ..remove('id')
+    ..remove('listing_id'),
+  if (lease.payCycleMonths != null)
+    'pay_cycle_text': payCycleLabel(lease.payCycleMonths!),
 };
 
 Json _criterion(Criterion c) => {
@@ -219,6 +236,8 @@ Json _summary(ListingEval e) => {
   'monthly_total': _costBrief(e.cost.monthlyTotal),
   'hard_criteria': e.hasHardCriteria ? e.hardVerdict.label : '没有硬性条件',
   'unknown_count': e.unknowns.length,
+  'key_unknown_count': e.keyUnknownCount,
+  'risk_unknown_count': e.riskUnknownCount,
   'risk_problem_count': e.riskProblemCount,
   'availability': e.listing.availability.code,
 };
@@ -340,9 +359,7 @@ class JujianTools {
     return {
       ..._strip(b.listing.toJson()),
       'status_text': b.listing.status.label,
-      'lease': _strip(b.lease.toJson())
-        ..remove('id')
-        ..remove('listing_id'),
+      'lease': _lease(b.lease),
       if (b.community != null) 'community': _strip(b.community!.toJson()),
       'monthly_total': _costBrief(e.cost.monthlyTotal),
       'move_in_cost': _costBrief(e.cost.moveInCost),
@@ -536,7 +553,8 @@ class JujianTools {
       ),
       read(
         'check_criteria',
-        '每位居住者的每条硬性条件和偏好，对该房源是满足、不满足还是无法判断。',
+        '每位居住者的每条硬性条件和偏好，对该房源是满足、按已知信息满足、不满足还是无法判断。'
+            '“按已知信息满足”表示已知的费用没有超出，但还有费用未知，补齐后可能不满足。',
         _obj({'listing_id': listingId}, ['listing_id']),
         (a) {
           final e = _eval(a);
@@ -597,7 +615,7 @@ class JujianTools {
                     for (final r in s.rows)
                       {
                         'label': r.label,
-                        'values': [for (final cell in r.cells) cell.text],
+                        'values': [for (final cell in r.cells) cell.fullText],
                         'differs': r.differs,
                       },
                   ],

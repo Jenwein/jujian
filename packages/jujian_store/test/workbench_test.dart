@@ -56,6 +56,20 @@ void main() {
       expect(ab.claims.single.origin, ClaimOrigin.ai);
     });
 
+    test('来源记录带收集时间时，说法的时间就是收集时间', () {
+      final f = Fixture();
+      final r = f.ingest({
+        ...sampleListing,
+        'source': {'platform': '示例平台', 'captured_at': '2026-12-01T08:00:00Z'},
+      }, origin: SourceOrigin.fileImport);
+      final b = f.wb.bundle(r.listingId)!;
+      expect(b.sources.single.capturedAt, DateTime.utc(2026, 12, 1, 8));
+      expect(
+        b.claims.every((c) => c.statedAt == DateTime.utc(2026, 12, 1, 8)),
+        isTrue,
+      );
+    });
+
     test('同名同区的小区直接对应，不重复建', () {
       final f = Fixture();
       f.ingest(sampleListing);

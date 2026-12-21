@@ -122,6 +122,29 @@ class UnknownText extends StatelessWidget {
   }
 }
 
+/// 需要提醒、但不算出错的内容所用的底色和文字色。
+(Color, Color) cautionColors(ColorScheme scheme) =>
+    scheme.brightness == Brightness.dark
+    ? (const Color(0xFF5A4200), const Color(0xFFFFE08A))
+    : (const Color(0xFFFFE7A3), const Color(0xFF4A3800));
+
+/// 鼠标悬停时显示多行说明；[lines] 为空时不加说明。
+class HoverLines extends StatelessWidget {
+  const HoverLines({super.key, required this.lines, required this.child});
+
+  final List<String> lines;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => lines.isEmpty
+      ? child
+      : Tooltip(
+          message: lines.join('\n'),
+          waitDuration: const Duration(milliseconds: 250),
+          child: child,
+        );
+}
+
 /// 小标签。
 class Tag extends StatelessWidget {
   const Tag(this.text, {super.key, this.color, this.onColor, this.icon});
@@ -163,6 +186,7 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.actions = const [],
     this.leading,
+    this.pinned,
     this.maxWidth = 980,
   });
 
@@ -170,6 +194,9 @@ class PageBody extends StatelessWidget {
   final List<Widget> children;
   final List<Widget> actions;
   final Widget? leading;
+
+  /// 固定在标题栏下方、不随内容滚动的部分，宽度与内容对齐。
+  final Widget? pinned;
   final double maxWidth;
 
   @override
@@ -193,6 +220,17 @@ class PageBody extends StatelessWidget {
             ],
           ),
         ),
+        if (pinned != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxWidth),
+                child: pinned,
+              ),
+            ),
+          ),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),

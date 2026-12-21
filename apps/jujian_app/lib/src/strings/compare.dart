@@ -10,7 +10,7 @@ abstract final class SCompare {
   static String rank(int n) => '第 $n';
   static String forResident(String title, String name) => '$title · $name';
   static const weighted = '按偏好的加权排名（仅供参考）';
-  static const sameEverywhere = '这一组各套都一样';
+  static const sameEverywhere = '这一组没有取值不同的项';
 }
 
 abstract final class SSearch {

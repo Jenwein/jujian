@@ -46,17 +46,14 @@ class ListingEval {
   Listing get listing => bundle.listing;
 
   /// 所有居住者的硬性条件合在一起的结论。
-  Verdict get hardVerdict {
-    if (checks.any((c) => c.hardVerdict == Verdict.violated)) {
-      return Verdict.violated;
-    }
-    if (checks.any((c) => c.hardVerdict == Verdict.unknown)) {
-      return Verdict.unknown;
-    }
-    return Verdict.satisfied;
-  }
+  Verdict get hardVerdict => combineVerdicts(checks.map((c) => c.hardVerdict));
 
   bool get hasHardCriteria => checks.any((c) => c.hard.isNotEmpty);
+
+  /// 还不知道的关键信息（要记录出处的关键字段）有几项。
+  int get keyUnknownCount => unknowns
+      .where((u) => u.kind == UnknownKind.field && keyFieldKeys.contains(u.key))
+      .length;
 
   int get riskProblemCount =>
       risks.where((r) => r.$2 == RiskState.problem).length;

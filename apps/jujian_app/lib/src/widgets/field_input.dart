@@ -144,6 +144,13 @@ class FieldInput extends StatelessWidget {
           maxLines: 3,
         );
       case FieldKind.integer:
+        if (spec.key == 'pay_cycle_months') {
+          return PayCycleInput(
+            label: spec.label,
+            value: value as int?,
+            onChanged: onChanged,
+          );
+        }
         return ValueTextField<int>(
           label: spec.label,
           value: value as int?,
@@ -319,6 +326,89 @@ class CodedDropdown extends StatelessWidget {
           onChanged: onChanged,
         ),
       ),
+    );
+  }
+}
+
+/// 付款周期：从日付、月付、季付、半年付、年付里选；选“其他”时填每次付几个月。
+class PayCycleInput extends StatefulWidget {
+  const PayCycleInput({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final int? value;
+  final void Function(int? months) onChanged;
+
+  @override
+  State<PayCycleInput> createState() => _PayCycleInputState();
+}
+
+class _PayCycleInputState extends State<PayCycleInput> {
+  static const _unknown = -1;
+  static const _other = -2;
+
+  late bool _custom =
+      widget.value != null && !standardPayCycles.contains(widget.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.value;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InputDecorator(
+          decoration: InputDecoration(
+            labelText: widget.label,
+            isDense: true,
+            border: const OutlineInputBorder(),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: _custom ? _other : v ?? _unknown,
+              isDense: true,
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem(value: _unknown, child: Text(S.unknown)),
+                for (final m in standardPayCycles)
+                  DropdownMenuItem(value: m, child: Text(payCycleLabel(m))),
+                const DropdownMenuItem(
+                  value: _other,
+                  child: Text(S.payCycleOther),
+                ),
+              ],
+              onChanged: (picked) {
+                if (picked == null) return;
+                setState(() => _custom = picked == _other);
+                if (picked == _other) {
+                  if (v != null && standardPayCycles.contains(v)) {
+                    widget.onChanged(null);
+                  }
+                } else {
+                  widget.onChanged(picked == _unknown ? null : picked);
+                }
+              },
+            ),
+          ),
+        ),
+        if (_custom)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ValueTextField<int>(
+              label: S.payCycleMonths,
+              value: v,
+              format: (m) => '$m',
+              parse: (s) {
+                final n = parseSmallNumber(s);
+                return n == null || n < 1 ? null : n;
+              },
+              onChanged: widget.onChanged,
+            ),
+          ),
+      ],
     );
   }
 }

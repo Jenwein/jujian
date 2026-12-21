@@ -117,8 +117,19 @@ void main() {
         final s = cost[key] as Map;
         expect(s['excluded'], isA<List<Object?>>());
         expect(s['lines'], isNotEmpty);
-        expect(s['text'], endsWith('元'));
       }
+      final monthly = cost['monthly_total'] as Map;
+      expect(
+        monthly['text'],
+        '6500 元（不含 ${(monthly['excluded'] as List).length} 项）',
+      );
+      final moveIn = cost['move_in_cost'] as Map;
+      expect(moveIn['basis_known'], isFalse);
+      expect(moveIn['text'], '未知', reason: '押金未知时入住首付不写成一个数');
+      expect(moveIn['unknown_reason'], '还不知道押金，无法计算');
+      final lease = f.call('get_listing', {'listing_id': id})['lease'] as Map;
+      expect(lease['pay_cycle_months'], 3);
+      expect(lease['pay_cycle_text'], '季付');
       expect(
         ((cost['move_in_cost'] as Map)['excluded'] as List),
         contains('押金（未知）'),
@@ -181,6 +192,30 @@ void main() {
         ['不满足', '无法判断'],
       );
       expect((r['soft'] as List).single, containsPair('weight', 4));
+    });
+
+    test('check_criteria 区分费用是否完整', () {
+      final f = Fixture();
+      final id = f.create();
+      f.call('set_criteria', {
+        'resident_id': f.resident.id,
+        'criteria': [
+          {
+            'kind': 'hard',
+            'field_key': 'monthly_total',
+            'op': 'lte',
+            'value': 900000,
+          },
+        ],
+      });
+      final r =
+          (f.call('check_criteria', {'listing_id': id})['residents'] as List)
+                  .single
+              as Map;
+      expect(r['verdict'], '按已知信息满足');
+      final hard = (r['hard'] as List).single as Map;
+      expect(hard['verdict'], '按已知信息满足');
+      expect(hard['actual'], startsWith('6500 元（不含 '));
     });
 
     test('compare_listings 校验数量、重复和项目', () {

@@ -41,6 +41,9 @@ abstract final class S {
   static const stillUnknown = '还不知道';
   static const confirmedNone = '确认没有';
 
+  static const payCycleOther = '其他';
+  static const payCycleMonths = '每次付几个月';
+
   static const tagsHint = '近地铁、安静';
   static const dateHint = '2027-01-10';
 

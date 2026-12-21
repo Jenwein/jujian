@@ -3,6 +3,19 @@ import 'package:test/test.dart';
 
 import 'fixtures.dart';
 
+/// 除月租以外的各项费用都确认没有，水电燃气单价已知。
+const _allFees = <String, Object?>{
+  'service_fee_monthly': 0,
+  'property_fee_monthly': 0,
+  'internet_fee_monthly': 0,
+  'heating_fee_yearly': 0,
+  'agent_fee': 0,
+  'other_items': <Object?>[],
+  'electricity_price': 0,
+  'water_price': 0,
+  'gas_price': 0,
+};
+
 void main() {
   final r = resident('r1');
 
@@ -19,6 +32,74 @@ void main() {
     );
     return evaluateCriterion(c, who ?? r, b, cost);
   }
+
+  test('还有费用未知时：没超出只算按已知信息满足，已经超出就是不满足', () {
+    final lte = criterion('c1', 'r1', 'monthly_total', CriterionOp.lte, 900000);
+    final partial = eval(
+      lte,
+      bundle('l1', leaseFields: {'monthly_rent': 650000}),
+    );
+    expect(partial.verdict, Verdict.satisfiedSoFar);
+    expect(partial.actualText, '6500 元（不含 9 项）');
+    expect(
+      eval(lte, bundle('l1', leaseFields: {'monthly_rent': 950000})).verdict,
+      Verdict.violated,
+    );
+    final complete = eval(
+      lte,
+      bundle('l1', leaseFields: {..._allFees, 'monthly_rent': 650000}),
+    );
+    expect(complete.verdict, Verdict.satisfied);
+    expect(complete.actualText, '6500 元');
+
+    // 已知的合计是下限：“不低于”达到了就是满足，没达到说不准。
+    final gte = criterion('c2', 'r1', 'monthly_total', CriterionOp.gte, 600000);
+    expect(
+      eval(gte, bundle('l1', leaseFields: {'monthly_rent': 650000})).verdict,
+      Verdict.satisfied,
+    );
+    expect(
+      eval(gte, bundle('l1', leaseFields: {'monthly_rent': 500000})).verdict,
+      Verdict.unknown,
+    );
+  });
+
+  test('入住首付的条件同样区分费用是否完整', () {
+    final c = criterion('c1', 'r1', 'move_in_cost', CriterionOp.lte, 3000000);
+    const basis = {
+      'monthly_rent': 650000,
+      'deposit_amount': 650000,
+      'pay_cycle_months': 3,
+    };
+    expect(
+      eval(c, bundle('l1', leaseFields: basis)).verdict,
+      Verdict.satisfiedSoFar,
+    );
+    expect(
+      eval(c, bundle('l1', leaseFields: {..._allFees, ...basis})).verdict,
+      Verdict.satisfied,
+    );
+    expect(
+      eval(c, bundle('l1', leaseFields: {'monthly_rent': 650000})).verdict,
+      Verdict.unknown,
+    );
+  });
+
+  test('几条结论合在一起取最不确定的那一档', () {
+    expect(combineVerdicts(const []), Verdict.satisfied);
+    expect(
+      combineVerdicts([Verdict.satisfied, Verdict.satisfiedSoFar]),
+      Verdict.satisfiedSoFar,
+    );
+    expect(
+      combineVerdicts([Verdict.satisfiedSoFar, Verdict.unknown]),
+      Verdict.unknown,
+    );
+    expect(
+      combineVerdicts([Verdict.unknown, Verdict.violated]),
+      Verdict.violated,
+    );
+  });
 
   test('数值条件：满足、不满足、字段未知时无法判断', () {
     final c = criterion('c1', 'r1', 'area_sqm', CriterionOp.gte, 60);
@@ -91,7 +172,10 @@ void main() {
   test('月均总成本：月租未知时无法判断，除非已知部分已经超出', () {
     final c = criterion('c1', 'r1', 'monthly_total', CriterionOp.lte, 500000);
     expect(
-      eval(c, bundle('l1', leaseFields: {'monthly_rent': 450000})).verdict,
+      eval(
+        c,
+        bundle('l1', leaseFields: {..._allFees, 'monthly_rent': 450000}),
+      ).verdict,
       Verdict.satisfied,
     );
     expect(

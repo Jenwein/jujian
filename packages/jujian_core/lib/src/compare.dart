@@ -1,6 +1,7 @@
 /// 并排对比：逐字段的表格、分维度结论和加权排名。
 library;
 
+import 'cost.dart';
 import 'criteria.dart';
 import 'entities.dart';
 import 'enums.dart';
@@ -14,15 +15,54 @@ const compareMin = 2;
 const compareMax = 5;
 
 class CompareCell {
-  const CompareCell(this.text, {this.unknown = false, this.bad = false});
+  const CompareCell(
+    this.text, {
+    this.unknown = false,
+    this.bad = false,
+    this.caution = false,
+    this.notApplicable = false,
+    this.note,
+    this.details = const [],
+  });
 
-  const CompareCell.unknown() : text = unknownText, unknown = true, bad = false;
+  const CompareCell.unknown({this.note})
+    : text = unknownText,
+      unknown = true,
+      bad = false,
+      caution = false,
+      notApplicable = false,
+      details = const [];
 
+  const CompareCell.notApplicable()
+    : text = '不适用',
+      unknown = false,
+      bad = false,
+      caution = false,
+      notApplicable = true,
+      note = null,
+      details = const [];
+
+  /// 这一格的取值。
   final String text;
   final bool unknown;
 
   /// 需要标红的单元格：不满足的硬性条件、有问题的风险项。
   final bool bad;
+
+  /// 需要提醒的单元格：按已知信息满足、但还有费用未知的硬性条件。
+  final bool caution;
+
+  /// 这一行对这套房源没有意义。
+  final bool notApplicable;
+
+  /// 取值旁边的补充说明，例如“不含 9 项”、风险项的备注。
+  final String? note;
+
+  /// 点开或悬停时看的明细，例如“不含”清单的每一项。
+  final List<String> details;
+
+  /// 取值连同补充说明写成一句话。
+  String get fullText => note == null ? text : '$text（$note）';
 }
 
 class CompareRow {
@@ -31,8 +71,14 @@ class CompareRow {
   final String label;
   final List<CompareCell> cells;
 
-  /// 各套房源在这一行的取值是否不同。
-  bool get differs => cells.map((c) => c.text).toSet().length > 1;
+  /// 这一行是否有差异：至少两套的取值已知，并且取值不同。未知和不适用的
+  /// 单元格不参与比较。
+  bool get differs =>
+      {
+        for (final c in cells)
+          if (!c.unknown && !c.notApplicable) c.text,
+      }.length >
+      1;
 }
 
 class CompareSection {
@@ -122,7 +168,7 @@ List<RankEntry> _rank(
 }
 
 CompareCell _fieldCell(FieldSpec f, ListingEval e) {
-  if (!f.appliesTo(e.listing)) return const CompareCell('不适用');
+  if (!f.appliesTo(e.listing)) return const CompareCell.notApplicable();
   final json = f.owner == EntityType.lease
       ? e.bundle.lease.toJson()
       : e.listing.toJson();
@@ -133,11 +179,13 @@ CompareCell _fieldCell(FieldSpec f, ListingEval e) {
 CompareCell _text(String? v) =>
     v == null || v.isEmpty ? const CompareCell.unknown() : CompareCell(v);
 
-String _costText(ListingEval e, bool monthly) {
-  final s = monthly ? e.cost.monthlyTotal : e.cost.moveInCost;
-  final ex = s.excludedText;
-  return ex == null ? formatMoney(s.total) : '${formatMoney(s.total)}（$ex）';
-}
+CompareCell _costCell(CostSummary s) => s.hasBasis
+    ? CompareCell(
+        formatMoney(s.total),
+        note: s.isComplete ? null : '不含 ${s.excluded.length} 项',
+        details: s.excluded,
+      )
+    : CompareCell.unknown(note: s.unknownReason);
 
 Comparison compareListings(List<ListingEval> evals) {
   if (evals.length < compareMin || evals.length > compareMax) {
@@ -158,9 +206,11 @@ Comparison compareListings(List<ListingEval> evals) {
               () {
                 final r = e.checks[ri].hard[ci];
                 return CompareCell(
-                  '${r.verdict.label}（${r.actualText}）',
+                  r.verdict.label,
                   unknown: r.verdict == Verdict.unknown,
                   bad: r.verdict == Verdict.violated,
+                  caution: r.verdict == Verdict.satisfiedSoFar,
+                  note: r.actualText,
                 );
               }(),
           ],
@@ -172,11 +222,9 @@ Comparison compareListings(List<ListingEval> evals) {
   // 成本
   final costRows = <CompareRow>[
     CompareRow('月均总成本', [
-      for (final e in evals) CompareCell(_costText(e, true)),
+      for (final e in evals) _costCell(e.cost.monthlyTotal),
     ]),
-    CompareRow('入住首付', [
-      for (final e in evals) CompareCell(_costText(e, false)),
-    ]),
+    CompareRow('入住首付', [for (final e in evals) _costCell(e.cost.moveInCost)]),
     for (final f in listingFields)
       if (f.group == FieldGroup.fees || f.group == FieldGroup.terms)
         CompareRow(f.label, [for (final e in evals) _fieldCell(f, e)]),
@@ -244,17 +292,17 @@ Comparison compareListings(List<ListingEval> evals) {
         CompareRow(item.label, [
           for (final e in evals)
             () {
-              if (!item.appliesTo(e.listing)) return const CompareCell('不适用');
+              if (!item.appliesTo(e.listing)) {
+                return const CompareCell.notApplicable();
+              }
               final (_, state, note) = e.risks.firstWhere(
                 (r) => r.$1.key == item.key,
               );
-              final text = note == null || note.isEmpty
-                  ? state.label
-                  : '${state.label}（$note）';
               return CompareCell(
-                text,
+                state.label,
                 unknown: state == RiskState.unknown,
                 bad: state == RiskState.problem,
+                note: note == null || note.isEmpty ? null : note,
               );
             }(),
         ]),
@@ -313,7 +361,9 @@ Comparison compareListings(List<ListingEval> evals) {
       entries: _rank(
         evals,
         (e) => e.cost.monthlyTotal.hasBasis ? e.cost.monthlyTotal.total : null,
-        (e) => '月均 ${_costText(e, true)}；入住首付 ${_costText(e, false)}',
+        (e) =>
+            '月均 ${e.cost.monthlyTotal.briefText}；'
+            '入住首付 ${e.cost.moveInCost.briefText}',
       ),
     ),
   );

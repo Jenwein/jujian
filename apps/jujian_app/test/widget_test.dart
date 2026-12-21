@@ -113,12 +113,20 @@ void main() {
 
     expect(find.text('甲'), findsOneWidget);
     expect(find.text('甲小区'), findsOneWidget);
-    expect(find.text(SLib.hardOk), findsOneWidget);
+    expect(find.text(SLib.hardOk), findsNothing, reason: '还有费用未知，不能写成满足');
+    expect(find.text(SLib.hardSoFar), findsOneWidget);
+    expect(find.text(SLib.keyUnknownCount(19)), findsOneWidget);
+    expect(find.text(SLib.riskUnknownCount(13)), findsOneWidget);
+    expect(find.text(Availability.unknown.label), findsOneWidget);
 
     await tester.tap(find.text('甲'));
     await tester.pumpAndSettle();
-    expect(find.text(SDetail.monthlyTotal), findsOneWidget);
-    expect(find.text(SDetail.moveInCost), findsOneWidget);
+    // 顶部摘要和租赁条款区块里各有一份。
+    expect(find.text(SDetail.monthlyTotal), findsNWidgets(2));
+    expect(find.text(SDetail.moveInCost), findsNWidgets(2));
+    expect(find.text('还不知道押金，无法计算'), findsNWidgets(2));
+    expect(find.text(SDetail.summaryUnknownCounts(19, 13)), findsOneWidget);
+    expect(find.text(Verdict.satisfiedSoFar.label), findsOneWidget);
     expect(find.textContaining(SDetail.excluded), findsWidgets);
     expect(find.text(SDetail.risks), findsOneWidget);
     expect(find.text(S.unknown), findsWidgets);
@@ -126,6 +134,41 @@ void main() {
     await tester.tap(find.text(SDetail.questions));
     await tester.pumpAndSettle();
     expect(find.text(SDetail.copyAll), findsOneWidget);
+  });
+
+  testWidgets('不满足硬性条件时卡片写明是哪位居住者', (tester) async {
+    final project = _seedProject();
+    _seedListing(project, '贵', 900000);
+    await _start(tester);
+    expect(find.text(SLib.hardViolatedBy(['小王'])), findsOneWidget);
+  });
+
+  testWidgets('列表视图的月均总成本带“不含”提示', (tester) async {
+    final project = _seedProject();
+    _seedListing(project, '甲', 650000);
+    _services.settings.libraryAsBoard = false;
+    await _start(tester);
+    expect(
+      find.textContaining(SLib.excludedCount(9), findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text(SLib.unknownBrief(19, 13)), findsOneWidget);
+  });
+
+  testWidgets('通勤填过以后按钮叫“修改”', (tester) async {
+    final project = _seedProject();
+    final id = _seedListing(project, '甲', 650000);
+    await _start(tester);
+    await tester.tap(find.text('甲'));
+    await tester.pumpAndSettle();
+    expect(find.text(SDetail.fill), findsOneWidget);
+    expect(find.text(SDetail.modify), findsNothing);
+
+    final resident = _services.workbench.context(project).residents.single;
+    _services.workbench.setCommute(id, resident.id, 0, 35);
+    await tester.pumpAndSettle();
+    expect(find.text(SDetail.fill), findsNothing);
+    expect(find.text(SDetail.modify), findsOneWidget);
   });
 
   testWidgets('手动填写新建一套房源', (tester) async {
@@ -192,7 +235,26 @@ void main() {
 
     expect(find.text(SCompare.conclusions), findsOneWidget);
     expect(find.text(SCompare.onlyDiff), findsOneWidget);
-    expect(find.textContaining('不满足'), findsWidgets);
+    expect(find.text(Verdict.violated.label), findsOneWidget);
+    expect(find.text(Verdict.satisfiedSoFar.label), findsOneWidget);
+    expect(find.text('0 元'), findsNothing, reason: '入住首付算不出来时写未知');
+    expect(find.text('还不知道押金，无法计算'), findsNWidgets(2));
+    expect(find.text(SLib.excludedCount(9)), findsNWidgets(2));
+    expect(find.textContaining('电价未知'), findsNothing, reason: '明细收在点开的窗口里');
+
+    await tester.tap(find.text(SLib.excludedCount(9)).first);
+    await tester.pumpAndSettle();
+    expect(find.text('· 电费（电价未知）'), findsOneWidget);
+    await tester.tap(find.text(S.close));
+    await tester.pumpAndSettle();
+
+    // 表头不在滚动区域里，向下滚动后仍然看得到。
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('甲').hitTestable(), findsWidgets);
   });
 
   testWidgets('设置页可以开启 MCP 并显示连接说明', (tester) async {

@@ -62,20 +62,28 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       ],
     );
 
+    final ready = picked.length >= compareMin;
+    final cmp = ready ? compareListings(picked) : null;
     return PageBody(
       title: S.navCompare,
       maxWidth: 240 + 240.0 * (picked.length < 2 ? 3 : picked.length),
       actions: [
-        if (picked.length >= compareMin)
+        if (ready)
           FilterChip(
             label: const Text(SCompare.onlyDiff),
             selected: _onlyDiff,
             onSelected: (v) => setState(() => _onlyDiff = v),
           ),
       ],
+      pinned: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: picker),
+          if (cmp != null) _header(context, cmp),
+        ],
+      ),
       children: [
-        Padding(padding: const EdgeInsets.only(bottom: 16), child: picker),
-        if (picked.length < compareMin)
+        if (cmp == null)
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
@@ -86,77 +94,147 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             ),
           )
         else
-          ..._comparison(context, compareListings(picked)),
+          ..._comparison(context, cmp),
       ],
+    );
+  }
+
+  static const _widths = <int, TableColumnWidth>{0: FixedColumnWidth(200)};
+
+  /// 每列的房源标题。固定在页面顶部，表格滚动时始终看得到。
+  Widget _header(BuildContext context, Comparison cmp) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Table(
+      columnWidths: _widths,
+      border: TableBorder.all(color: scheme.outlineVariant),
+      children: [
+        TableRow(
+          decoration: BoxDecoration(color: scheme.surfaceContainerHigh),
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text(SCompare.field),
+            ),
+            for (final e in cmp.listings)
+              TapArea(
+                onTap: () => context.go('/library/${e.listing.id}'),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    e.listing.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _showDetails(BuildContext context, String title, CompareCell c) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.fullText),
+                const SizedBox(height: 8),
+                for (final d in c.details)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text('· $d'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(S.close),
+          ),
+        ],
+      ),
     );
   }
 
   List<Widget> _comparison(BuildContext context, Comparison cmp) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final widths = <int, TableColumnWidth>{0: const FixedColumnWidth(200)};
+    final (cautionBg, cautionFg) = cautionColors(scheme);
 
-    Widget cell(CompareCell c) {
-      final text = Text(
-        c.text,
-        style: TextStyle(
-          fontSize: 13,
-          color: c.bad
-              ? scheme.onErrorContainer
-              : c.unknown
-              ? scheme.onTertiaryContainer
-              : null,
-        ),
-      );
-      if (!c.bad && !c.unknown) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: text,
+    Widget cell(CompareRow row, int index) {
+      final c = row.cells[index];
+      final (Color? bg, Color? fg) = c.bad
+          ? (scheme.errorContainer, scheme.onErrorContainer)
+          : c.unknown
+          ? (scheme.tertiaryContainer, scheme.onTertiaryContainer)
+          : c.caution
+          ? (cautionBg, cautionFg)
+          : c.notApplicable
+          ? (null, scheme.onSurfaceVariant)
+          : (null, null);
+      final text = Text(c.text, style: TextStyle(fontSize: 13, color: fg));
+      final Widget main = bg == null
+          ? text
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: text,
+            );
+      Widget? note;
+      if (c.note != null) {
+        final hasDetails = c.details.isNotEmpty;
+        note = Text(
+          c.note!,
+          style: TextStyle(
+            fontSize: 12,
+            color: hasDetails ? scheme.tertiary : scheme.onSurfaceVariant,
+            decoration: hasDetails ? TextDecoration.underline : null,
+            decorationStyle: TextDecorationStyle.dotted,
+          ),
         );
+        if (hasDetails) {
+          note = HoverLines(
+            lines: c.details,
+            child: TapArea(
+              onTap: () => _showDetails(
+                context,
+                '${cmp.listings[index].listing.title} · ${row.label}',
+                c,
+              ),
+              child: note,
+            ),
+          );
+        }
       }
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: c.bad ? scheme.errorContainer : scheme.tertiaryContainer,
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: text,
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [main, ?note],
         ),
       );
     }
 
-    final header = TableRow(
-      decoration: BoxDecoration(color: scheme.surfaceContainerHigh),
-      children: [
-        const Padding(padding: EdgeInsets.all(8), child: Text(SCompare.field)),
-        for (final e in cmp.listings)
-          TapArea(
-            onTap: () => context.go('/library/${e.listing.id}'),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                e.listing.title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-
-    final out = <Widget>[
-      Table(
-        columnWidths: widths,
-        border: TableBorder.all(color: scheme.outlineVariant),
-        children: [header],
-      ),
-    ];
+    final out = <Widget>[];
     for (final section in cmp.sections) {
       final rows = [
         for (final r in section.rows)
@@ -177,7 +255,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       }
       out.add(
         Table(
-          columnWidths: widths,
+          columnWidths: _widths,
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           border: TableBorder.all(color: scheme.outlineVariant),
           children: [
@@ -202,7 +280,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
                       ),
                     ),
                   ),
-                  for (final c in r.cells) cell(c),
+                  for (var i = 0; i < r.cells.length; i++) cell(r, i),
                 ],
               ),
           ],

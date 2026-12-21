@@ -11,6 +11,7 @@ import '../strings/listings.dart';
 import '../widgets/common.dart';
 import 'detail_records.dart';
 import 'ingest.dart';
+import 'library.dart' show hardDetailLines, hardVerdictStyle, verdictColors;
 import 'listing_form.dart';
 
 class DetailPage extends ConsumerWidget {
@@ -151,8 +152,113 @@ class DetailPage extends ConsumerWidget {
 
     final c = bundle.community;
 
+    final Widget overviewSection = SectionCard(
+      title: SDetail.overview,
+      actions: [
+        editButton(const [FieldGroup.overview, FieldGroup.location]),
+      ],
+      child: Column(
+        children: [
+          ...fieldRows(const [FieldGroup.overview]),
+          InfoRow(
+            SDetail.community,
+            c == null
+                ? null
+                : [c.name, ?c.districtName, ?c.businessArea].join(' · '),
+            trailing: TextButton(
+              onPressed: () =>
+                  showCommunityDialog(context, ref, bundle: bundle),
+              child: const Text(SDetail.communityEdit),
+            ),
+          ),
+          ...fieldRows(const [FieldGroup.location]),
+          InfoRow(SLib.colAvailability, l.availability.label),
+        ],
+      ),
+    );
+    final Widget houseSection = SectionCard(
+      title: SDetail.house,
+      actions: [
+        editButton(const [FieldGroup.house, FieldGroup.shared]),
+      ],
+      child: Column(
+        children: fieldRows(const [FieldGroup.house, FieldGroup.shared]),
+      ),
+    );
+    final Widget leaseSection = SectionCard(
+      title: SDetail.lease,
+      actions: [
+        editButton(const [FieldGroup.terms, FieldGroup.fees]),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _CostBox(
+                  title: SDetail.monthlyTotal,
+                  summary: eval.cost.monthlyTotal,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _CostBox(
+                  title: SDetail.moveInCost,
+                  summary: eval.cost.moveInCost,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...fieldRows(const [FieldGroup.terms, FieldGroup.fees]),
+        ],
+      ),
+    );
+    final Widget hardSection = SectionCard(
+      title: SDetail.hardCriteria,
+      child: _HardCriteria(eval: eval),
+    );
+    final Widget commuteSection = SectionCard(
+      title: SDetail.commute,
+      child: _Commutes(bundle: bundle, ctx: ctx),
+    );
+    final Widget risksSection = SectionCard(
+      title: SDetail.risks,
+      subtitle: SDetail.riskSummary(
+        eval.riskProblemCount,
+        eval.riskUnknownCount,
+      ),
+      child: _Risks(eval: eval),
+    );
+    final Widget sourcesSection = SourcesSection(bundle: bundle);
+    final Widget viewingsSection = ViewingsSection(bundle: bundle);
+    final Widget contactsSection = ContactsSection(bundle: bundle);
+    final Widget notesSection = SectionCard(
+      title: SDetail.reviewNotes,
+      actions: [
+        TextButton.icon(
+          icon: const Icon(Icons.add_comment_outlined, size: 16),
+          label: const Text(SDetail.appendNote),
+          onPressed: () async {
+            final text = await promptText(
+              context,
+              title: SDetail.appendNote,
+              maxLines: 4,
+            );
+            if (text == null || !context.mounted) return;
+            runAction(context, () => wb.addNote(listingId, text));
+          },
+        ),
+        editButton(const [FieldGroup.review]),
+      ],
+      child: Column(children: fieldRows(const [FieldGroup.review])),
+    );
+
     return PageBody(
       title: l.title,
+      maxWidth: 1480,
       leading: IconButton(
         tooltip: S.back,
         icon: const Icon(Icons.arrow_back),
@@ -246,108 +352,59 @@ class DetailPage extends ConsumerWidget {
               style: TextStyle(color: scheme.error),
             ),
           ),
-        SectionCard(
-          title: SDetail.overview,
-          actions: [
-            editButton(const [FieldGroup.overview, FieldGroup.location]),
-          ],
-          child: Column(
-            children: [
-              ...fieldRows(const [FieldGroup.overview]),
-              InfoRow(
-                SDetail.community,
-                c == null
-                    ? null
-                    : [c.name, ?c.districtName, ?c.businessArea].join(' · '),
-                trailing: TextButton(
-                  onPressed: () =>
-                      showCommunityDialog(context, ref, bundle: bundle),
-                  child: const Text(SDetail.communityEdit),
-                ),
-              ),
-              ...fieldRows(const [FieldGroup.location]),
-              InfoRow(SLib.colAvailability, l.availability.label),
-            ],
-          ),
-        ),
-        SectionCard(
-          title: SDetail.house,
-          actions: [
-            editButton(const [FieldGroup.house, FieldGroup.shared]),
-          ],
-          child: Column(
-            children: fieldRows(const [FieldGroup.house, FieldGroup.shared]),
-          ),
-        ),
-        SectionCard(
-          title: SDetail.lease,
-          actions: [
-            editButton(const [FieldGroup.terms, FieldGroup.fees]),
-          ],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        _Summary(eval: eval),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final left = [
+              overviewSection,
+              houseSection,
+              leaseSection,
+              sourcesSection,
+              notesSection,
+            ];
+            final right = [
+              hardSection,
+              commuteSection,
+              risksSection,
+              viewingsSection,
+              contactsSection,
+            ];
+            if (constraints.maxWidth < 1040) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: _CostBox(
-                      title: SDetail.monthlyTotal,
-                      summary: eval.cost.monthlyTotal,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _CostBox(
-                      title: SDetail.moveInCost,
-                      summary: eval.cost.moveInCost,
-                    ),
-                  ),
+                  overviewSection,
+                  houseSection,
+                  leaseSection,
+                  hardSection,
+                  commuteSection,
+                  risksSection,
+                  sourcesSection,
+                  viewingsSection,
+                  contactsSection,
+                  notesSection,
                 ],
-              ),
-              const SizedBox(height: 12),
-              ...fieldRows(const [FieldGroup.terms, FieldGroup.fees]),
-            ],
-          ),
-        ),
-        SectionCard(
-          title: SDetail.hardCriteria,
-          child: _HardCriteria(eval: eval),
-        ),
-        SectionCard(
-          title: SDetail.commute,
-          child: _Commutes(bundle: bundle, ctx: ctx),
-        ),
-        SectionCard(
-          title: SDetail.risks,
-          subtitle: SDetail.riskSummary(
-            eval.riskProblemCount,
-            eval.riskUnknownCount,
-          ),
-          child: _Risks(eval: eval),
-        ),
-        SourcesSection(bundle: bundle),
-        ViewingsSection(bundle: bundle),
-        ContactsSection(bundle: bundle),
-        SectionCard(
-          title: SDetail.reviewNotes,
-          actions: [
-            TextButton.icon(
-              icon: const Icon(Icons.add_comment_outlined, size: 16),
-              label: const Text(SDetail.appendNote),
-              onPressed: () async {
-                final text = await promptText(
-                  context,
-                  title: SDetail.appendNote,
-                  maxLines: 4,
-                );
-                if (text == null || !context.mounted) return;
-                runAction(context, () => wb.addNote(listingId, text));
-              },
-            ),
-            editButton(const [FieldGroup.review]),
-          ],
-          child: Column(children: fieldRows(const [FieldGroup.review])),
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: left,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: right,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         HistorySection(listingId: listingId),
       ],
@@ -383,7 +440,7 @@ class _CostBox extends StatelessWidget {
             )
           else ...[
             const UnknownText(text: SDetail.costNoBasis),
-            Text(SDetail.costNoBasisHint, style: theme.textTheme.bodySmall),
+            Text(summary.unknownReason ?? '', style: theme.textTheme.bodySmall),
           ],
           const SizedBox(height: 8),
           for (final line in summary.lines)
@@ -456,26 +513,20 @@ class _HardCriteria extends StatelessWidget {
               child: Row(
                 children: [
                   SizedBox(
-                    width: 84,
+                    width: 116,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: switch (r.verdict) {
-                        Verdict.satisfied => Tag(
+                      child: HoverLines(
+                        lines: [
+                          if (r.verdict == Verdict.satisfiedSoFar)
+                            SLib.hardSoFarHint,
+                        ],
+                        child: Tag(
                           r.verdict.label,
-                          color: scheme.primaryContainer,
-                          onColor: scheme.onPrimaryContainer,
+                          color: verdictColors(r.verdict, scheme).$1,
+                          onColor: verdictColors(r.verdict, scheme).$2,
                         ),
-                        Verdict.violated => Tag(
-                          r.verdict.label,
-                          color: scheme.errorContainer,
-                          onColor: scheme.onErrorContainer,
-                        ),
-                        Verdict.unknown => Tag(
-                          r.verdict.label,
-                          color: scheme.tertiaryContainer,
-                          onColor: scheme.onTertiaryContainer,
-                        ),
-                      },
+                      ),
                     ),
                   ),
                   Expanded(child: Text(describeCriterion(r.criterion))),
@@ -516,7 +567,7 @@ class _Commutes extends ConsumerWidget {
                     SDetail.minutes(minutes),
                     d.mode.label,
                     if (d.maxMinutes != null && minutes > d.maxMinutes!)
-                      SLib.hardViolated,
+                      SLib.overLimit,
                   ].join(' · '),
             trailing: TextButton(
               onPressed: () async {
@@ -538,7 +589,7 @@ class _Commutes extends ConsumerWidget {
                   () => wb.setCommute(bundle.listing.id, r.id, i, value),
                 );
               },
-              child: const Text(SDetail.fill),
+              child: Text(minutes == null ? SDetail.fill : SDetail.modify),
             ),
           ),
         );
@@ -559,40 +610,67 @@ class _Risks extends ConsumerWidget {
     final wb = ref.read(workbenchProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final (_, cautionFg) = cautionColors(scheme);
     final id = eval.listing.id;
     return Column(
       children: [
         for (final (item, state, note) in eval.risks)
           Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+            padding: const EdgeInsets.only(left: 6),
             decoration: BoxDecoration(
-              color: switch (state) {
-                RiskState.unknown => scheme.tertiaryContainer.withValues(
-                  alpha: 0.5,
-                ),
-                RiskState.problem => scheme.errorContainer.withValues(
-                  alpha: 0.5,
-                ),
-                RiskState.ok => null,
-              },
+              color: state == RiskState.problem
+                  ? scheme.errorContainer.withValues(alpha: 0.55)
+                  : null,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Row(
               children: [
+                Icon(
+                  switch (state) {
+                    RiskState.problem => Icons.error,
+                    RiskState.unknown => Icons.help_outline,
+                    RiskState.ok => Icons.check_circle_outline,
+                  },
+                  size: 16,
+                  color: switch (state) {
+                    RiskState.problem => scheme.error,
+                    RiskState.unknown => cautionFg,
+                    RiskState.ok => scheme.primary,
+                  },
+                ),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.label),
-                      if (note != null && note.isNotEmpty)
-                        Text(note, style: theme.textTheme.bodySmall),
-                    ],
+                  child: Text.rich(
+                    TextSpan(
+                      text: item.label,
+                      style: TextStyle(
+                        fontWeight: state == RiskState.problem
+                            ? FontWeight.w600
+                            : null,
+                        color: state == RiskState.ok
+                            ? scheme.onSurfaceVariant
+                            : null,
+                      ),
+                      children: [
+                        if (note != null && note.isNotEmpty)
+                          TextSpan(
+                            text: '　$note',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.normal,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 IconButton(
                   tooltip: SDetail.riskNote,
-                  icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
+                  visualDensity: const VisualDensity(
+                    horizontal: -4,
+                    vertical: -4,
+                  ),
+                  icon: const Icon(Icons.sticky_note_2_outlined, size: 16),
                   onPressed: () async {
                     final text = await promptText(
                       context,
@@ -617,7 +695,12 @@ class _Risks extends ConsumerWidget {
                 SegmentedButton<RiskState>(
                   showSelectedIcon: false,
                   style: const ButtonStyle(
-                    visualDensity: VisualDensity(horizontal: -3, vertical: -3),
+                    visualDensity: VisualDensity(horizontal: -4, vertical: -4),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12)),
+                    padding: WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 8),
+                    ),
                   ),
                   segments: [
                     for (final s in RiskState.values)
@@ -633,6 +716,121 @@ class _Risks extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// 页面顶部的摘要：两个汇总数字、通勤、硬性条件结论和未知项数量。
+class _Summary extends StatelessWidget {
+  const _Summary({required this.eval});
+
+  final ListingEval eval;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+
+    Widget stat(String title, List<Widget> body) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title, style: muted),
+        const SizedBox(height: 4),
+        ...body,
+      ],
+    );
+
+    Widget cost(String title, CostSummary s) => stat(title, [
+      if (!s.hasBasis) ...[
+        const UnknownText(text: SDetail.costNoBasis),
+        Text(s.unknownReason ?? '', style: muted),
+      ] else ...[
+        Text(formatMoney(s.total), style: theme.textTheme.titleLarge),
+        if (!s.isComplete)
+          HoverLines(
+            lines: s.excluded,
+            child: Text(
+              SLib.excludedCount(s.excluded.length),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.tertiary,
+              ),
+            ),
+          ),
+      ],
+    ]);
+
+    final commutes = <Widget>[
+      for (final c in eval.checks)
+        for (var i = 0; i < c.resident.destinations.length; i++)
+          () {
+            final d = c.resident.destinations[i];
+            final m = eval.bundle.commuteOf(c.resident.id, i)?.minutes;
+            final over = m != null && d.maxMinutes != null && m > d.maxMinutes!;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${c.resident.name} → ${d.name}　'),
+                  if (m == null)
+                    const UnknownText()
+                  else
+                    Text(
+                      SDetail.minutes(m),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: over ? scheme.error : null,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }(),
+    ];
+    final (hardText, hardColor, hardOn) = hardVerdictStyle(eval, scheme);
+    final otherUnknown =
+        eval.unknowns.length - eval.keyUnknownCount - eval.riskUnknownCount;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      color: scheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Wrap(
+          spacing: 40,
+          runSpacing: 16,
+          children: [
+            cost(SDetail.monthlyTotal, eval.cost.monthlyTotal),
+            cost(SDetail.moveInCost, eval.cost.moveInCost),
+            stat(SDetail.commute, [
+              if (commutes.isEmpty)
+                Text(SDetail.summaryNoCommute, style: muted)
+              else
+                ...commutes,
+            ]),
+            stat(SDetail.hardCriteria, [
+              HoverLines(
+                lines: hardDetailLines(eval),
+                child: Tag(hardText, color: hardColor, onColor: hardOn),
+              ),
+            ]),
+            stat(SDetail.summaryUnknown, [
+              Text(
+                SDetail.summaryUnknownCounts(
+                  eval.keyUnknownCount,
+                  eval.riskUnknownCount,
+                ),
+              ),
+              if (otherUnknown > 0)
+                Text(SDetail.summaryOtherUnknown(otherUnknown), style: muted),
+            ]),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -157,11 +157,31 @@ String describeCriterion(Criterion c) {
 
 enum Verdict {
   satisfied('满足'),
+
+  /// 按已经知道的费用算是满足的，但还有费用未知，补齐后可能不满足。
+  satisfiedSoFar('按已知信息满足'),
   violated('不满足'),
   unknown('无法判断');
 
   const Verdict(this.label);
   final String label;
+
+  /// 按已知信息是否满足，包括还有费用未知的情况。
+  bool get isSatisfied => this == satisfied || this == satisfiedSoFar;
+}
+
+/// 几条结论合在一起：有一条不满足即不满足，否则有无法判断的即无法判断，
+/// 否则有按已知信息满足的即按已知信息满足。
+Verdict combineVerdicts(Iterable<Verdict> verdicts) {
+  var out = Verdict.satisfied;
+  for (final v in verdicts) {
+    if (v == Verdict.violated) return v;
+    if (v == Verdict.unknown ||
+        (v == Verdict.satisfiedSoFar && out == Verdict.satisfied)) {
+      out = v;
+    }
+  }
+  return out;
 }
 
 class CriterionResult {
@@ -220,7 +240,21 @@ CriterionResult evaluateCriterion(
         }
         return CriterionResult(c, Verdict.unknown, unknownText);
       }
-      return result(_compare(c.op, s.total, c.value), s.total);
+      if (s.isComplete) {
+        return result(_compare(c.op, s.total, c.value), s.total);
+      }
+      // 还有费用未知：已知的合计只是下限，按下限能下什么结论就下什么结论。
+      final limit = c.value as num;
+      final verdict = switch (c.op) {
+        CriterionOp.lte =>
+          s.total > limit ? Verdict.violated : Verdict.satisfiedSoFar,
+        CriterionOp.gte =>
+          s.total >= limit ? Verdict.satisfied : Verdict.unknown,
+        CriterionOp.eq => s.total > limit ? Verdict.violated : Verdict.unknown,
+        CriterionOp.ne => s.total > limit ? Verdict.satisfied : Verdict.unknown,
+        _ => Verdict.unknown,
+      };
+      return CriterionResult(c, verdict, s.briefText);
     case 'commute_minutes':
       if (resident.destinations.isEmpty) {
         return CriterionResult(c, Verdict.unknown, '还没有通勤目的地');
@@ -270,21 +304,18 @@ class ResidentCheck {
   final List<CriterionResult> hard;
   final List<CriterionResult> soft;
 
-  /// 硬性条件的总体结论：有一条不满足即不满足，否则有无法判断的即无法判断。
-  Verdict get hardVerdict {
-    if (hard.any((r) => r.verdict == Verdict.violated)) return Verdict.violated;
-    if (hard.any((r) => r.verdict == Verdict.unknown)) return Verdict.unknown;
-    return Verdict.satisfied;
-  }
+  /// 硬性条件的总体结论，合并方式见 [combineVerdicts]。
+  Verdict get hardVerdict => combineVerdicts(hard.map((r) => r.verdict));
 
   int get _weightSum => soft.fold(0, (s, r) => s + (r.criterion.weight ?? 0));
 
-  /// 偏好的加权得分，0 到 1；没有偏好时为空。无法判断的偏好不得分。
+  /// 偏好的加权得分，0 到 1；没有偏好时为空。按已知信息满足的偏好得分，
+  /// 无法判断的偏好不得分。
   double? get softScore {
     final sum = _weightSum;
     if (sum == 0) return null;
     final got = soft
-        .where((r) => r.verdict == Verdict.satisfied)
+        .where((r) => r.verdict.isSatisfied)
         .fold(0, (s, r) => s + (r.criterion.weight ?? 0));
     return got / sum;
   }

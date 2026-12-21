@@ -3,6 +3,7 @@ library;
 
 import 'entities.dart';
 import 'enums.dart';
+import 'format.dart';
 
 /// 汇总数字里的一项。
 class CostLine {
@@ -23,7 +24,7 @@ class CostSummary {
     required this.total,
     required this.lines,
     required this.excluded,
-    required this.hasBasis,
+    this.missingBasis = const [],
   });
 
   final int total;
@@ -32,8 +33,23 @@ class CostSummary {
   /// 因为信息未知而没有计入的项目，每项形如“电费（电价未知）”。
   final List<String> excluded;
 
-  /// 构成这个数字的主要部分是否已知。主要部分未知时，合计不能用来判断条件。
-  final bool hasBasis;
+  /// 构成这个数字的主要部分里还不知道的几项，例如“月租”。
+  final List<String> missingBasis;
+
+  /// 构成这个数字的主要部分是否已知。主要部分未知时，这个数字写成“未知”，
+  /// 合计不能用来判断条件。
+  bool get hasBasis => missingBasis.isEmpty;
+
+  /// 主要部分未知时的说明，例如“还不知道月租，无法计算”。
+  String? get unknownReason =>
+      hasBasis ? null : '还不知道${missingBasis.join('、')}，无法计算';
+
+  /// 写成一句话：“6500 元”“6500 元（不含 9 项）”或“未知”。
+  String get briefText {
+    if (!hasBasis) return unknownText;
+    final money = formatMoney(total);
+    return isComplete ? money : '$money（不含 ${excluded.length} 项）';
+  }
 
   bool get isComplete => excluded.isEmpty;
 
@@ -140,7 +156,7 @@ CostBreakdown computeCost({
     total: mLines.fold(0, (s, l) => s + l.amount),
     lines: mLines,
     excluded: mExcluded,
-    hasBasis: lease.monthlyRent != null,
+    missingBasis: [if (lease.monthlyRent == null) '月租'],
   );
 
   // 入住首付
@@ -162,12 +178,19 @@ CostBreakdown computeCost({
     } else if (cycle == null) {
       if (amount != 0) iExcluded.add('$label（付款周期未知）');
     } else if (amount != 0) {
+      // 日付时首期按一天算。
       iLines.add(
-        CostLine(
-          label,
-          amount * cycle,
-          detail: '${_yuan(amount)} 元 × $cycle 个月',
-        ),
+        cycle == 0
+            ? CostLine(
+                label,
+                (amount / 30).round(),
+                detail: '${_yuan(amount)} 元 ÷ 30 天',
+              )
+            : CostLine(
+                label,
+                amount * cycle,
+                detail: '${_yuan(amount)} 元 × $cycle 个月',
+              ),
       );
     }
   }
@@ -188,10 +211,11 @@ CostBreakdown computeCost({
     total: iLines.fold(0, (s, l) => s + l.amount),
     lines: iLines,
     excluded: iExcluded,
-    hasBasis:
-        lease.monthlyRent != null &&
-        lease.depositAmount != null &&
-        lease.payCycleMonths != null,
+    missingBasis: [
+      if (lease.monthlyRent == null) '月租',
+      if (lease.depositAmount == null) '押金',
+      if (lease.payCycleMonths == null) '付款周期',
+    ],
   );
 
   return CostBreakdown(monthlyTotal: monthlyTotal, moveInCost: moveInCost);

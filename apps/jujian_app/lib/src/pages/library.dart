@@ -11,7 +11,16 @@ import '../widgets/common.dart';
 import '../widgets/field_input.dart';
 import 'ingest.dart';
 
-/// 硬性条件结论对应的文字和颜色。
+/// 一种结论对应的底色和文字色。
+(Color, Color) verdictColors(Verdict verdict, ColorScheme scheme) =>
+    switch (verdict) {
+      Verdict.satisfied => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      Verdict.satisfiedSoFar => cautionColors(scheme),
+      Verdict.violated => (scheme.errorContainer, scheme.onErrorContainer),
+      Verdict.unknown => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+    };
+
+/// 硬性条件结论对应的文字和颜色。不满足时写明是哪位居住者。
 (String, Color, Color) hardVerdictStyle(ListingEval e, ColorScheme scheme) {
   if (!e.hasHardCriteria) {
     return (
@@ -20,29 +29,50 @@ import 'ingest.dart';
       scheme.onSurfaceVariant,
     );
   }
-  return switch (e.hardVerdict) {
-    Verdict.satisfied => (
-      SLib.hardOk,
-      scheme.primaryContainer,
-      scheme.onPrimaryContainer,
-    ),
-    Verdict.violated => (
-      SLib.hardViolated,
-      scheme.errorContainer,
-      scheme.onErrorContainer,
-    ),
-    Verdict.unknown => (
-      SLib.hardUnknown,
-      scheme.tertiaryContainer,
-      scheme.onTertiaryContainer,
-    ),
+  final (color, on) = verdictColors(e.hardVerdict, scheme);
+  final text = switch (e.hardVerdict) {
+    Verdict.satisfied => SLib.hardOk,
+    Verdict.satisfiedSoFar => SLib.hardSoFar,
+    Verdict.violated => SLib.hardViolatedBy([
+      for (final c in e.checks)
+        if (c.hardVerdict == Verdict.violated) c.resident.name,
+    ]),
+    Verdict.unknown => SLib.hardUnknown,
   };
+  return (text, color, on);
 }
+
+/// 没有完全满足的硬性条件，每条一行，写明是谁的哪一条和实际情况。
+List<String> hardDetailLines(ListingEval e) => [
+  for (final c in e.checks)
+    for (final r in c.hard)
+      if (r.verdict != Verdict.satisfied)
+        SLib.hardLine(
+          c.resident.name,
+          describeCriterion(r.criterion),
+          r.verdict.label,
+          r.actualText,
+        ),
+  if (e.hardVerdict == Verdict.satisfiedSoFar) SLib.hardSoFarHint,
+];
+
+/// 还不知道的关键信息的名称。
+List<String> keyUnknownLabels(ListingEval e) => [
+  for (final u in e.unknowns)
+    if (u.kind == UnknownKind.field && keyFieldKeys.contains(u.key)) u.label,
+];
 
 String monthlyText(ListingEval e) {
   final m = e.cost.monthlyTotal;
   return m.hasBasis ? '${formatYuan(m.total)} ${S.yuan}' : SLib.costUnknown;
 }
+
+int _verdictRank(ListingEval e) => switch (e.hardVerdict) {
+  Verdict.satisfied => 0,
+  Verdict.satisfiedSoFar => 1,
+  Verdict.unknown => 2,
+  Verdict.violated => 3,
+};
 
 /// 每位居住者到各目的地的通勤时长，写成“小王 35 分钟”。
 List<String> commuteTexts(ListingEval e) => [
@@ -108,7 +138,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     final rent = e.bundle.lease.monthlyRent;
     if (_priceMin != null && (rent == null || rent < _priceMin!)) return false;
     if (_priceMax != null && (rent == null || rent > _priceMax!)) return false;
-    if (_onlyHardOk && e.hardVerdict != Verdict.satisfied) return false;
+    if (_onlyHardOk && !e.hardVerdict.isSatisfied) return false;
     if (_keyword.isNotEmpty) {
       final c = e.bundle.community;
       final text = [
@@ -337,8 +367,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           b.cost.monthlyTotal.hasBasis ? b.cost.monthlyTotal.total : null,
         ),
         4 => nulls(_commuteSum(a), _commuteSum(b)),
-        5 => nulls(a.hardVerdict.index, b.hardVerdict.index),
-        6 => nulls(a.unknowns.length, b.unknowns.length),
+        5 => nulls(_verdictRank(a), _verdictRank(b)),
+        6 => nulls(
+          a.keyUnknownCount * 1000 + a.riskUnknownCount,
+          b.keyUnknownCount * 1000 + b.riskUnknownCount,
+        ),
         7 => nulls(a.listing.availability.index, b.listing.availability.index),
         _ => nulls(a.listing.title, b.listing.title),
       };
@@ -346,14 +379,16 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
     rows.sort(compare);
     final selection = ref.watch(compareSelectionProvider);
-    DataColumn col(String label, {bool numeric = false}) => DataColumn(
-      label: Text(label),
-      numeric: numeric,
-      onSort: (i, asc) => setState(() {
-        _sortColumn = i;
-        _sortAscending = asc;
-      }),
-    );
+    DataColumn col(String label, {bool numeric = false, String? tooltip}) =>
+        DataColumn(
+          label: Text(label),
+          numeric: numeric,
+          tooltip: tooltip,
+          onSort: (i, asc) => setState(() {
+            _sortColumn = i;
+            _sortAscending = asc;
+          }),
+        );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       child: Column(
@@ -372,7 +407,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 col(SLib.colMonthly, numeric: true),
                 col(SLib.colCommute),
                 col(SLib.colHard),
-                col(SLib.colUnknown, numeric: true),
+                col(SLib.colUnknown, tooltip: SLib.colUnknownHint),
                 col(SLib.colAvailability),
               ],
               rows: [
@@ -402,10 +437,27 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                         Text(e.bundle.community?.name ?? SLib.noCommunity),
                       ),
                       DataCell(Text(e.listing.status.label)),
-                      DataCell(Text(monthlyText(e))),
+                      DataCell(_monthlyCell(e, theme)),
                       DataCell(Text(commuteTexts(e).join('；'))),
-                      DataCell(Text(hardVerdictStyle(e, theme.colorScheme).$1)),
-                      DataCell(Text('${e.unknowns.length}')),
+                      DataCell(
+                        HoverLines(
+                          lines: hardDetailLines(e),
+                          child: Text(
+                            hardVerdictStyle(e, theme.colorScheme).$1,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        HoverLines(
+                          lines: keyUnknownLabels(e),
+                          child: Text(
+                            SLib.unknownBrief(
+                              e.keyUnknownCount,
+                              e.riskUnknownCount,
+                            ),
+                          ),
+                        ),
+                      ),
                       DataCell(Text(e.listing.availability.label)),
                     ],
                   ),
@@ -423,6 +475,28 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// 列表里的月均总成本：数字后面带“不含 N 项”，悬停看是哪几项。
+  Widget _monthlyCell(ListingEval e, ThemeData theme) {
+    final m = e.cost.monthlyTotal;
+    if (!m.hasBasis || m.isComplete) return Text(monthlyText(e));
+    return HoverLines(
+      lines: m.excluded,
+      child: Text.rich(
+        TextSpan(
+          text: monthlyText(e),
+          children: [
+            TextSpan(
+              text: '  ${SLib.excludedCount(m.excluded.length)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.tertiary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -585,10 +659,13 @@ class _ListingCard extends ConsumerWidget {
                     if (m.excluded.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(left: 6),
-                        child: Text(
-                          SLib.excludedCount(m.excluded.length),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.tertiary,
+                        child: HoverLines(
+                          lines: m.excluded,
+                          child: Text(
+                            SLib.excludedCount(m.excluded.length),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.tertiary,
+                            ),
                           ),
                         ),
                       ),
@@ -610,12 +687,24 @@ class _ListingCard extends ConsumerWidget {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    Tag(hardText, color: hardColor, onColor: hardOn),
-                    if (e.unknowns.isNotEmpty)
+                    HoverLines(
+                      lines: hardDetailLines(e),
+                      child: Tag(hardText, color: hardColor, onColor: hardOn),
+                    ),
+                    if (e.keyUnknownCount > 0)
+                      HoverLines(
+                        lines: keyUnknownLabels(e),
+                        child: Tag(
+                          SLib.keyUnknownCount(e.keyUnknownCount),
+                          color: scheme.tertiaryContainer,
+                          onColor: scheme.onTertiaryContainer,
+                        ),
+                      ),
+                    if (e.riskUnknownCount > 0)
                       Tag(
-                        SLib.unknownCount(e.unknowns.length),
-                        color: scheme.tertiaryContainer,
-                        onColor: scheme.onTertiaryContainer,
+                        SLib.riskUnknownCount(e.riskUnknownCount),
+                        color: scheme.surfaceContainerHighest,
+                        onColor: scheme.onSurfaceVariant,
                       ),
                     Tag(
                       l.availability.label,

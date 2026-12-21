@@ -35,5 +35,28 @@ String formatNumber(num value) {
 
 String formatBool(bool value) => value ? '是' : '否';
 
+/// 有固定叫法的付款周期，按每次付几个月写；0 表示按日付。
+const standardPayCycles = [0, 1, 3, 6, 12];
+
+/// 付款周期的叫法：日付、月付、季付、半年付、年付；其他周期写成“2 个月一付”。
+String payCycleLabel(int months) => switch (months) {
+  0 => '日付',
+  1 => '月付',
+  3 => '季付',
+  6 => '半年付',
+  12 => '年付',
+  _ => '$months 个月一付',
+};
+
+/// 把“季付”“半年付”这样的叫法读成每次付几个月；不是这类叫法时返回空。
+int? parsePayCycle(String text) => switch (text.trim()) {
+  '日付' || '按日付' => 0,
+  '月付' || '按月付' => 1,
+  '季付' || '按季付' => 3,
+  '半年付' => 6,
+  '年付' || '按年付' => 12,
+  _ => null,
+};
+
 /// 未知字段的统一写法。
 const unknownText = '未知';

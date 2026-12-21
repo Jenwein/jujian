@@ -4,6 +4,7 @@ library;
 import 'entities.dart';
 import 'enums.dart';
 import 'fields.dart';
+import 'format.dart';
 import 'json_reader.dart';
 import 'normalize.dart';
 
@@ -102,7 +103,8 @@ Object? coerceFieldValue(FieldSpec spec, Object value) {
       } else if (value is double && value == value.roundToDouble()) {
         n = value.toInt();
       } else if (value is String) {
-        n = parseSmallNumber(value);
+        n = spec.key == 'pay_cycle_months' ? parsePayCycle(value) : null;
+        n ??= parseSmallNumber(value);
       }
       if (n == null) return null;
       if (n < 0 && spec.key != 'floor') return null;

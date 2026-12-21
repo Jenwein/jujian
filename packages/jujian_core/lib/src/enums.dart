@@ -131,7 +131,7 @@ enum ListingStatus implements Coded {
 }
 
 enum Availability implements Coded {
-  unknown('unknown', '未检查'),
+  unknown('unknown', '还没确认是否在租'),
   available('available', '在租'),
   gone('gone', '已下架');
 

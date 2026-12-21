@@ -511,7 +511,15 @@ class Workbench {
         b,
         listingId,
         keyPatch,
-        ClaimInfo(origin: _claimOrigin(origin), sourceRecordId: sourceId),
+        ClaimInfo(
+          origin: _claimOrigin(origin),
+          sourceRecordId: sourceId,
+          // 来源记录里的说法发生在收集的时候，不是入库的时候。
+          statedAt: switch (s?['captured_at']) {
+            final String t => DateTime.parse(t),
+            _ => null,
+          },
+        ),
       );
       _syncRisks(b, listingId);
       return (listingId, target != null, reason);

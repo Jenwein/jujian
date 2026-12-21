@@ -49,6 +49,7 @@ class FieldSpec {
     this.question,
     this.appliesTo = _always,
     this.tracked = true,
+    this.display,
   });
 
   final String key;
@@ -74,6 +75,9 @@ class FieldSpec {
   /// 为空时是否算作“未知项”。标题、备注这类用户自己写的字段不算。
   final bool tracked;
 
+  /// 取值有专门的写法时用它，代替按类型的默认写法。
+  final String Function(Object value)? display;
+
   /// 是否属于要记录出处的关键字段。
   bool get isKey =>
       owner == EntityType.lease || _keyListingFields.contains(key);
@@ -83,6 +87,7 @@ class FieldSpec {
   /// 把 JSON 里的取值写成给人看的文字；空值写成“未知”。
   String format(Object? value) {
     if (value == null) return unknownText;
+    if (display != null) return display!(value);
     switch (kind) {
       case FieldKind.text:
       case FieldKind.longText:
@@ -123,6 +128,8 @@ class FieldSpec {
     return code;
   }
 }
+
+String _payCycle(Object value) => payCycleLabel(value as int);
 
 String _cycleLabel(String code) =>
     decodeCoded(FeeCycle.values, code)?.label ?? code;
@@ -387,7 +394,7 @@ const List<FieldSpec> listingFields = [
     FieldKind.integer,
     FieldGroup.fees,
     owner: _l,
-    unit: '个月一付',
+    display: _payCycle,
     question: '租金多久付一次？',
   ),
   FieldSpec(

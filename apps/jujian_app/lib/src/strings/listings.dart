@@ -30,17 +30,31 @@ abstract final class SLib {
   static const colCommute = '通勤';
   static const colHard = '硬性条件';
   static const colUnknown = '未知项';
+  static const colUnknownHint = '还不知道的关键信息（月租、押金、面积等要记出处的信息）和风险项各有几项';
   static const colAvailability = '出租状态';
 
   static const noCommunity = '小区未知';
   static const costUnknown = '成本未知';
   static const perMonth = '/月';
   static String excludedCount(int n) => '不含 $n 项';
-  static String unknownCount(int n) => '$n 项未知';
+  static String keyUnknownCount(int n) => '关键信息 $n 项未知';
+  static String riskUnknownCount(int n) => '风险 $n 项未知';
+  static String unknownBrief(int key, int risk) => '关键 $key · 风险 $risk';
   static const noHardCriteria = '未设硬性条件';
   static const hardOk = '满足硬性条件';
+  static const hardSoFar = '按已知信息满足硬性条件';
+  static const hardSoFarHint = '已知的费用没有超出，但还有费用未知，补齐后可能不满足。';
   static const hardViolated = '不满足硬性条件';
+  static String hardViolatedBy(List<String> names) =>
+      '${names.join('、')}不满足硬性条件';
   static const hardUnknown = '硬性条件无法判断';
+  static String hardLine(
+    String resident,
+    String criterion,
+    String verdict,
+    String actual,
+  ) => '$resident：$criterion —— $verdict（实际：$actual）';
+  static const overLimit = '超出可接受时长';
   static const maybeDuplicate = '可能重复';
   static String commuteOf(String name, String minutes) => '$name $minutes';
   static String minutes(int m) => '$m 分钟';
