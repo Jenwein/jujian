@@ -64,17 +64,28 @@ class JujianApp extends StatefulWidget {
 class _JujianAppState extends State<JujianApp> {
   late final GoRouter _router = _buildRouter();
 
-  ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
+  ThemeData _theme(Brightness brightness) {
+    final scheme = ColorScheme.fromSeed(
       seedColor: const Color(0xFF2F6F5E),
       brightness: brightness,
-    ),
-    visualDensity: VisualDensity.compact,
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
-      isDense: true,
-    ),
-  );
+    );
+    return ThemeData(
+      colorScheme: scheme,
+      visualDensity: VisualDensity.compact,
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: scheme.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+      ),
+      inputDecorationTheme: const InputDecorationTheme(
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+    );
+  }
 
   @override
   void dispose() {

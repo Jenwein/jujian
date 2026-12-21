@@ -9,7 +9,6 @@ import '../strings/common.dart';
 import '../strings/detail.dart';
 import '../strings/listings.dart';
 import '../widgets/common.dart';
-import '../widgets/field_input.dart';
 import 'detail_records.dart';
 import 'ingest.dart';
 import 'listing_form.dart';
@@ -166,17 +165,23 @@ class DetailPage extends ConsumerWidget {
           onPressed: () => showQuestionsDialog(context, eval.questions),
         ),
         const SizedBox(width: 12),
-        SizedBox(
-          width: 140,
-          child: CodedDropdown(
-            label: SDetail.status,
-            values: ListingStatus.values,
-            value: l.status.code,
-            allowUnknown: false,
-            onChanged: (code) {
-              final s = decodeCoded(ListingStatus.values, code);
-              if (s != null && s != l.status) setStatus(s);
-            },
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border.all(color: scheme.outline),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<ListingStatus>(
+              value: l.status,
+              items: [
+                for (final s in ListingStatus.values)
+                  DropdownMenuItem(value: s, child: Text(s.label)),
+              ],
+              onChanged: (s) {
+                if (s != null && s != l.status) setStatus(s);
+              },
+            ),
           ),
         ),
         PopupMenuButton<String>(
