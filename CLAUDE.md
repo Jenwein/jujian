@@ -35,18 +35,16 @@
 dart run tool/verify.dart
 ```
 
-- 涉及界面的改动，在 Windows 上构建并启动应用实际检查：
+- 涉及界面的改动，在 Windows 上构建并启动应用实际检查。构建脚本在仓库根目录运行，它构建应用并把转接程序 `jujian-mcp` 放到应用可执行文件旁边：
 
 ```
-cd apps/jujian_app
-flutter build windows
+dart run tool/build_app.dart windows
 ```
 
 - Linux 构建在 WSL Ubuntu-24.04 里验证：
 
 ```
-cd apps/jujian_app
-flutter build linux
+dart run tool/build_app.dart linux
 ```
 
 ## 提交

@@ -21,13 +21,13 @@ Claude Code：
 claude mcp add --transport http jujian http://127.0.0.1:47800/mcp --header "Authorization: Bearer ${JUJIAN_MCP_TOKEN}"
 ```
 
-使用转接程序的客户端配置：
+使用转接程序的客户端配置，`command` 填转接程序的完整路径；设置页的连接说明里给出填好路径的配置：
 
 ```json
 {
   "mcpServers": {
     "jujian": {
-      "command": "jujian-mcp",
+      "command": "C:\\Program Files\\jujian\\jujian-mcp.exe",
       "env": { "JUJIAN_MCP_TOKEN": "${JUJIAN_MCP_TOKEN}" }
     }
   }

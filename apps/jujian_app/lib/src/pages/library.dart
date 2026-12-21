@@ -1,0 +1,649 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_store/jujian_store.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../services.dart';
+import '../strings/common.dart';
+import '../strings/listings.dart';
+import '../widgets/common.dart';
+import '../widgets/field_input.dart';
+import 'ingest.dart';
+
+/// 硬性条件结论对应的文字和颜色。
+(String, Color, Color) hardVerdictStyle(ListingEval e, ColorScheme scheme) {
+  if (!e.hasHardCriteria) {
+    return (
+      SLib.noHardCriteria,
+      scheme.surfaceContainerHighest,
+      scheme.onSurfaceVariant,
+    );
+  }
+  return switch (e.hardVerdict) {
+    Verdict.satisfied => (
+      SLib.hardOk,
+      scheme.primaryContainer,
+      scheme.onPrimaryContainer,
+    ),
+    Verdict.violated => (
+      SLib.hardViolated,
+      scheme.errorContainer,
+      scheme.onErrorContainer,
+    ),
+    Verdict.unknown => (
+      SLib.hardUnknown,
+      scheme.tertiaryContainer,
+      scheme.onTertiaryContainer,
+    ),
+  };
+}
+
+String monthlyText(ListingEval e) {
+  final m = e.cost.monthlyTotal;
+  return m.hasBasis ? '${formatYuan(m.total)} ${S.yuan}' : SLib.costUnknown;
+}
+
+/// 每位居住者到各目的地的通勤时长，写成“小王 35 分钟”。
+List<String> commuteTexts(ListingEval e) => [
+  for (final c in e.checks)
+    for (var i = 0; i < c.resident.destinations.length; i++)
+      SLib.commuteOf(
+        c.resident.destinations.length == 1
+            ? c.resident.name
+            : '${c.resident.name}→${c.resident.destinations[i].name}',
+        switch (e.bundle.commuteOf(c.resident.id, i)?.minutes) {
+          final int m => SLib.minutes(m),
+          null => SLib.commuteUnknown,
+        },
+      ),
+];
+
+int? _commuteSum(ListingEval e) {
+  var sum = 0;
+  for (final c in e.checks) {
+    for (var i = 0; i < c.resident.destinations.length; i++) {
+      final m = e.bundle.commuteOf(c.resident.id, i)?.minutes;
+      if (m == null) return null;
+      sum += m;
+    }
+  }
+  return sum;
+}
+
+class LibraryPage extends ConsumerStatefulWidget {
+  const LibraryPage({super.key});
+
+  @override
+  ConsumerState<LibraryPage> createState() => _LibraryPageState();
+}
+
+class _LibraryPageState extends ConsumerState<LibraryPage> {
+  String _keyword = '';
+  String? _status;
+  String? _rentalType;
+  String? _tag;
+  int? _priceMin;
+  int? _priceMax;
+  bool _onlyHardOk = false;
+  bool _showRejected = false;
+  int _sortColumn = 0;
+  bool _sortAscending = true;
+  int _filterEpoch = 0;
+
+  bool get _filtering =>
+      _keyword.isNotEmpty ||
+      _status != null ||
+      _rentalType != null ||
+      _tag != null ||
+      _priceMin != null ||
+      _priceMax != null ||
+      _onlyHardOk;
+
+  bool _matches(ListingEval e) {
+    final l = e.listing;
+    if (_status != null && l.status.code != _status) return false;
+    if (_rentalType != null && l.rentalType?.code != _rentalType) return false;
+    if (_tag != null && !l.tags.contains(_tag)) return false;
+    final rent = e.bundle.lease.monthlyRent;
+    if (_priceMin != null && (rent == null || rent < _priceMin!)) return false;
+    if (_priceMax != null && (rent == null || rent > _priceMax!)) return false;
+    if (_onlyHardOk && e.hardVerdict != Verdict.satisfied) return false;
+    if (_keyword.isNotEmpty) {
+      final c = e.bundle.community;
+      final text = [
+        l.title,
+        l.notes,
+        l.addressText,
+        l.subwayStation,
+        c?.name,
+        c?.districtName,
+        c?.businessArea,
+        ...l.tags,
+      ].whereType<String>().join('\n').toLowerCase();
+      if (!text.contains(_keyword.toLowerCase())) return false;
+    }
+    return true;
+  }
+
+  void _clear() => setState(() {
+    _keyword = '';
+    _status = _rentalType = _tag = null;
+    _priceMin = _priceMax = null;
+    _onlyHardOk = false;
+    _filterEpoch++;
+  });
+
+  Future<void> _create(Future<Object?> Function() run) async {
+    final result = await run();
+    if (!mounted) return;
+    if (result case IngestResult(:final listingId)) {
+      context.go('/library/$listingId');
+    }
+  }
+
+  Widget _newButton() => MenuAnchor(
+    builder: (context, controller, _) => FilledButton.icon(
+      icon: const Icon(Icons.add),
+      label: const Text(SLib.newListing),
+      onPressed: () =>
+          controller.isOpen ? controller.close() : controller.open(),
+    ),
+    menuChildren: [
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.edit_note),
+        onPressed: () => _create(() => createFromForm(context, ref)),
+        child: const Text(SLib.manual),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.content_paste),
+        onPressed: () => _create(() => createFromPaste(context, ref)),
+        child: const Text(SLib.paste),
+      ),
+      MenuItemButton(
+        leadingIcon: const Icon(Icons.upload_file),
+        onPressed: () => importExchangeFile(context, ref),
+        child: const Text(SLib.importFile),
+      ),
+    ],
+  );
+
+  Widget _filters(List<ListingEval> all) {
+    final tags = {for (final e in all) ...e.listing.tags}.toList()..sort();
+    Widget dropdown(
+      String allLabel,
+      String? value,
+      List<(String, String)> options,
+      void Function(String?) onChanged,
+    ) => DropdownButtonHideUnderline(
+      child: DropdownButton<String?>(
+        value: value,
+        isDense: true,
+        items: [
+          DropdownMenuItem(child: Text(allLabel)),
+          for (final (code, label) in options)
+            DropdownMenuItem(value: code, child: Text(label)),
+        ],
+        onChanged: (v) => setState(() => onChanged(v)),
+      ),
+    );
+    return Wrap(
+      key: ValueKey(_filterEpoch),
+      spacing: 16,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox(
+          width: 200,
+          child: TextField(
+            decoration: const InputDecoration(
+              isDense: true,
+              prefixIcon: Icon(Icons.search, size: 18),
+              hintText: SLib.keyword,
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (v) => setState(() => _keyword = v.trim()),
+          ),
+        ),
+        dropdown(SLib.allStatuses, _status, [
+          for (final s in ListingStatus.values) (s.code, s.label),
+        ], (v) => _status = v),
+        dropdown(SLib.allTypes, _rentalType, [
+          for (final t in RentalType.values) (t.code, t.label),
+        ], (v) => _rentalType = v),
+        if (tags.isNotEmpty)
+          dropdown(SLib.allTags, _tag, [
+            for (final t in tags) (t, t),
+          ], (v) => _tag = v),
+        ValueTextField<int>(
+          width: 130,
+          label: SLib.priceMin,
+          value: _priceMin,
+          format: formatYuan,
+          parse: parseYuan,
+          errorText: S.invalidMoney,
+          onChanged: (v) => setState(() => _priceMin = v),
+        ),
+        ValueTextField<int>(
+          width: 130,
+          label: SLib.priceMax,
+          value: _priceMax,
+          format: formatYuan,
+          parse: parseYuan,
+          errorText: S.invalidMoney,
+          onChanged: (v) => setState(() => _priceMax = v),
+        ),
+        FilterChip(
+          label: const Text(SLib.onlyHardOk),
+          selected: _onlyHardOk,
+          onSelected: (v) => setState(() => _onlyHardOk = v),
+        ),
+        if (_filtering)
+          TextButton(onPressed: _clear, child: const Text(SLib.clearFilters)),
+      ],
+    );
+  }
+
+  Widget _board(List<ListingEval> shown) {
+    final theme = Theme.of(context);
+    final rejected = [
+      for (final e in shown)
+        if (e.listing.status == ListingStatus.rejected) e,
+    ];
+    Widget column(ListingStatus status, List<ListingEval> items) => Container(
+      width: 292,
+      margin: const EdgeInsets.only(right: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
+            child: Row(
+              children: [
+                Text(status.label, style: theme.textTheme.titleSmall),
+                const SizedBox(width: 6),
+                Text('${items.length}', style: theme.textTheme.bodySmall),
+                const Spacer(),
+                if (status == ListingStatus.rejected)
+                  TextButton(
+                    onPressed: () => setState(() => _showRejected = false),
+                    child: const Text(SLib.foldRejected),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              children: [for (final e in items) _ListingCard(eval: e)],
+            ),
+          ),
+        ],
+      ),
+    );
+    return ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(24, 0, 12, 24),
+      children: [
+        for (final s in ListingStatus.values)
+          if (s != ListingStatus.rejected)
+            column(s, [
+              for (final e in shown)
+                if (e.listing.status == s) e,
+            ]),
+        if (_showRejected)
+          column(ListingStatus.rejected, rejected)
+        else if (rejected.isNotEmpty)
+          Align(
+            alignment: Alignment.topLeft,
+            child: OutlinedButton(
+              onPressed: () => setState(() => _showRejected = true),
+              child: Text(SLib.rejectedFolded(rejected.length)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _table(List<ListingEval> shown) {
+    final theme = Theme.of(context);
+    final rejectedCount = shown
+        .where((e) => e.listing.status == ListingStatus.rejected)
+        .length;
+    final rows = [
+      for (final e in shown)
+        if (_showRejected ||
+            _status == ListingStatus.rejected.code ||
+            e.listing.status != ListingStatus.rejected)
+          e,
+    ];
+    int compare(ListingEval a, ListingEval b) {
+      int nulls(Comparable<Object>? x, Comparable<Object>? y) {
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return _sortAscending ? x.compareTo(y) : y.compareTo(x);
+      }
+
+      return switch (_sortColumn) {
+        1 => nulls(a.bundle.community?.name, b.bundle.community?.name),
+        2 => nulls(a.listing.status.index, b.listing.status.index),
+        3 => nulls(
+          a.cost.monthlyTotal.hasBasis ? a.cost.monthlyTotal.total : null,
+          b.cost.monthlyTotal.hasBasis ? b.cost.monthlyTotal.total : null,
+        ),
+        4 => nulls(_commuteSum(a), _commuteSum(b)),
+        5 => nulls(a.hardVerdict.index, b.hardVerdict.index),
+        6 => nulls(a.unknowns.length, b.unknowns.length),
+        7 => nulls(a.listing.availability.index, b.listing.availability.index),
+        _ => nulls(a.listing.title, b.listing.title),
+      };
+    }
+
+    rows.sort(compare);
+    final selection = ref.watch(compareSelectionProvider);
+    DataColumn col(String label, {bool numeric = false}) => DataColumn(
+      label: Text(label),
+      numeric: numeric,
+      onSort: (i, asc) => setState(() {
+        _sortColumn = i;
+        _sortAscending = asc;
+      }),
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              sortColumnIndex: _sortColumn,
+              sortAscending: _sortAscending,
+              showCheckboxColumn: true,
+              columns: [
+                col(SLib.colTitle),
+                col(SLib.colCommunity),
+                col(SLib.colStatus),
+                col(SLib.colMonthly, numeric: true),
+                col(SLib.colCommute),
+                col(SLib.colHard),
+                col(SLib.colUnknown, numeric: true),
+                col(SLib.colAvailability),
+              ],
+              rows: [
+                for (final e in rows)
+                  DataRow(
+                    selected: selection.contains(e.listing.id),
+                    onSelectChanged: (_) => ref
+                        .read(compareSelectionProvider.notifier)
+                        .toggle(e.listing.id),
+                    cells: [
+                      DataCell(
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 260),
+                          child: Text(
+                            e.listing.title,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: theme.colorScheme.primary),
+                          ),
+                        ),
+                        onTap: () => context.go('/library/${e.listing.id}'),
+                      ),
+                      DataCell(
+                        Text(e.bundle.community?.name ?? SLib.noCommunity),
+                      ),
+                      DataCell(Text(e.listing.status.label)),
+                      DataCell(Text(monthlyText(e))),
+                      DataCell(Text(commuteTexts(e).join('；'))),
+                      DataCell(Text(hardVerdictStyle(e, theme.colorScheme).$1)),
+                      DataCell(Text('${e.unknowns.length}')),
+                      DataCell(Text(e.listing.availability.label)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          if (!_showRejected &&
+              rejectedCount > 0 &&
+              _status != ListingStatus.rejected.code)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton(
+                onPressed: () => setState(() => _showRejected = true),
+                child: Text(SLib.rejectedFolded(rejectedCount)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = ref.watch(evaluationsProvider);
+    final settings = ref.watch(servicesProvider).settings;
+    final asBoard = settings.libraryAsBoard;
+    final selection = ref.watch(compareSelectionProvider);
+    final theme = Theme.of(context);
+    final shown = [
+      for (final e in all)
+        if (_matches(e)) e,
+    ];
+
+    final Widget content;
+    if (all.isEmpty) {
+      content = const EmptyHint(
+        icon: Icons.home_outlined,
+        title: SLib.emptyTitle,
+        lines: [
+          '${SLib.manual}：${SLib.manualHint}',
+          '${SLib.paste}：${SLib.pasteHint}',
+          '${SLib.importFile}：${SLib.importHint}',
+        ],
+      );
+    } else if (shown.isEmpty) {
+      content = const EmptyHint(title: SLib.noMatch);
+    } else {
+      content = asBoard ? _board(shown) : _table(shown);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+          child: Row(
+            children: [
+              Text(S.navLibrary, style: theme.textTheme.headlineSmall),
+              const Spacer(),
+              if (selection.isNotEmpty) ...[
+                Text(SLib.compareSelected(selection.length)),
+                TextButton(
+                  onPressed: () =>
+                      ref.read(compareSelectionProvider.notifier).clear(),
+                  child: const Text(SLib.clearSelection),
+                ),
+                FilledButton.tonal(
+                  onPressed: selection.length >= compareMin
+                      ? () => context.go('/compare')
+                      : null,
+                  child: const Text(SLib.goCompare),
+                ),
+                const SizedBox(width: 16),
+              ],
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.view_kanban_outlined, size: 18),
+                    label: Text(SLib.board),
+                  ),
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.table_rows_outlined, size: 18),
+                    label: Text(SLib.list),
+                  ),
+                ],
+                selected: {asBoard},
+                onSelectionChanged: (s) =>
+                    setState(() => settings.libraryAsBoard = s.first),
+              ),
+              const SizedBox(width: 16),
+              _newButton(),
+            ],
+          ),
+        ),
+        if (all.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: _filters(all),
+          ),
+        Expanded(child: content),
+      ],
+    );
+  }
+}
+
+class _ListingCard extends ConsumerWidget {
+  const _ListingCard({required this.eval});
+
+  final ListingEval eval;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final e = eval;
+    final l = e.listing;
+    final selected = ref.watch(compareSelectionProvider).contains(l.id);
+    final hints = ref.watch(duplicateHintsProvider)[l.id] ?? const [];
+    final (hardText, hardColor, hardOn) = hardVerdictStyle(e, scheme);
+    final m = e.cost.monthlyTotal;
+    final commutes = commuteTexts(e);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.go('/library/${l.id}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l.title,
+                      style: theme.textTheme.titleSmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Tooltip(
+                    message: SLib.compareCheck,
+                    child: Checkbox(
+                      visualDensity: VisualDensity.compact,
+                      value: selected,
+                      onChanged: (_) => ref
+                          .read(compareSelectionProvider.notifier)
+                          .toggle(l.id),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                e.bundle.community?.name ?? SLib.noCommunity,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    m.hasBasis ? formatYuan(m.total) : SLib.costUnknown,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (m.hasBasis) ...[
+                    Text(
+                      ' ${S.yuan}${SLib.perMonth}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    if (m.excluded.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          SLib.excludedCount(m.excluded.length),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.tertiary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+              if (commutes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 8),
+                  child: Text(
+                    commutes.join('；'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    Tag(hardText, color: hardColor, onColor: hardOn),
+                    if (e.unknowns.isNotEmpty)
+                      Tag(
+                        SLib.unknownCount(e.unknowns.length),
+                        color: scheme.tertiaryContainer,
+                        onColor: scheme.onTertiaryContainer,
+                      ),
+                    Tag(
+                      l.availability.label,
+                      color: l.availability == Availability.gone
+                          ? scheme.errorContainer
+                          : scheme.surfaceContainerHighest,
+                      onColor: l.availability == Availability.gone
+                          ? scheme.onErrorContainer
+                          : scheme.onSurfaceVariant,
+                    ),
+                    if (hints.isNotEmpty)
+                      InkWell(
+                        onTap: () => showMergeDialog(
+                          context,
+                          ref,
+                          listingId: l.id,
+                          finding: hints.first,
+                        ),
+                        child: Tag(
+                          SLib.maybeDuplicate,
+                          icon: Icons.copy_all_outlined,
+                          color: scheme.errorContainer,
+                          onColor: scheme.onErrorContainer,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

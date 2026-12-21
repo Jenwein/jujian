@@ -1,0 +1,267 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_mcp/jujian_mcp.dart';
+import 'package:jujian_store/jujian_store.dart';
+import 'package:path/path.dart' as p;
+
+import 'settings.dart';
+
+const _tokenKey = 'mcp_token';
+
+/// MCP 服务的运行状态。
+class McpState {
+  const McpState({
+    required this.enabled,
+    required this.port,
+    required this.running,
+    this.token,
+    this.error,
+  });
+
+  final bool enabled;
+  final int port;
+  final bool running;
+  final String? token;
+
+  /// 启动失败的原因。
+  final String? error;
+}
+
+/// 应用里的 MCP 服务：按设置启停，管理访问令牌。
+class McpController {
+  McpController(this._workbench, this._settings, this._secrets);
+
+  final Workbench _workbench;
+  final AppSettings _settings;
+  final SecretStore _secrets;
+  final _states = StreamController<McpState>.broadcast();
+  JujianMcpServer? _server;
+  String? _token;
+  String? _error;
+
+  Stream<McpState> get states => _states.stream;
+
+  McpState get state => McpState(
+    enabled: _settings.mcpEnabled,
+    port: _settings.mcpPort,
+    running: _server?.isRunning ?? false,
+    token: _token,
+    error: _error,
+  );
+
+  void _emit() => _states.add(state);
+
+  /// 应用启动时调用：读出令牌，设置里开启了就启动服务。
+  Future<void> init() async {
+    try {
+      _token = await _secrets.read(_tokenKey);
+    } on Object {
+      _token = null;
+    }
+    if (_settings.mcpEnabled) await _start();
+    _emit();
+  }
+
+  Future<void> _start() async {
+    await _stop();
+    _error = null;
+    if (_token == null) {
+      _token = generateToken();
+      await _secrets.write(_tokenKey, _token!);
+    }
+    final server = JujianMcpServer(
+      workbench: _workbench,
+      token: _token!,
+      port: _settings.mcpPort,
+    );
+    try {
+      await server.start();
+      _server = server;
+    } on SocketException catch (e) {
+      _error = e.message;
+    }
+  }
+
+  Future<void> _stop() async {
+    final server = _server;
+    _server = null;
+    await server?.stop();
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    _settings.mcpEnabled = enabled;
+    if (enabled) {
+      await _start();
+    } else {
+      await _stop();
+      _error = null;
+    }
+    _emit();
+  }
+
+  Future<void> setPort(int port) async {
+    _settings.mcpPort = port;
+    if (_settings.mcpEnabled) await _start();
+    _emit();
+  }
+
+  /// 换一个新令牌；旧令牌立即失效。
+  Future<void> resetToken() async {
+    _token = generateToken();
+    await _secrets.write(_tokenKey, _token!);
+    if (_settings.mcpEnabled) await _start();
+    _emit();
+  }
+
+  Future<void> dispose() async {
+    await _stop();
+    await _states.close();
+  }
+}
+
+/// 应用运行所需的全部部件。
+class AppServices {
+  AppServices({
+    required this.data,
+    required this.store,
+    required this.settings,
+    required SecretStore secrets,
+  }) : workbench = Workbench(store) {
+    mcp = McpController(workbench, settings, secrets);
+  }
+
+  /// 打开数据目录里的数据库并装配各部件。
+  factory AppServices.open(Directory root, {SecretStore? secrets}) {
+    final data = DataDirectory(root)..ensure();
+    return AppServices(
+      data: data,
+      store: Store.open(data.database.path),
+      settings: AppSettings(File(p.join(root.path, 'settings.json'))),
+      secrets: secrets ?? const SystemSecretStore(),
+    );
+  }
+
+  final DataDirectory data;
+  final Store store;
+  final Workbench workbench;
+  final AppSettings settings;
+  late final McpController mcp;
+
+  /// 导入备份前自动保存当前数据的位置。
+  File autoBackupFile(DateTime now) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final stamp =
+        '${now.year}${two(now.month)}${two(now.day)}-'
+        '${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    return File(p.join(data.root.path, 'backups', 'before-import-$stamp.zip'));
+  }
+
+  Future<void> dispose() async {
+    await mcp.dispose();
+    store.close();
+  }
+}
+
+final servicesProvider = Provider<AppServices>(
+  (ref) => throw StateError('没有提供 AppServices'),
+);
+
+final workbenchProvider = Provider<Workbench>(
+  (ref) => ref.watch(servicesProvider).workbench,
+);
+
+/// 数据每变一次加一，读取数据的 provider 监听它来刷新。
+class Revision extends Notifier<int> {
+  @override
+  int build() {
+    final sub = ref
+        .watch(servicesProvider)
+        .store
+        .changes
+        .listen((_) => state = state + 1);
+    ref.onDispose(sub.cancel);
+    return 0;
+  }
+}
+
+final revisionProvider = NotifierProvider<Revision, int>(Revision.new);
+
+final projectsProvider = Provider<List<Project>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(workbenchProvider).projects();
+});
+
+/// 当前打开的找房项目。
+class CurrentProject extends Notifier<String?> {
+  @override
+  String? build() {
+    final projects = ref.watch(projectsProvider);
+    final last = ref.read(servicesProvider).settings.lastProjectId;
+    if (projects.any((p) => p.id == last)) return last;
+    return projects.isEmpty ? null : projects.first.id;
+  }
+
+  void select(String id) {
+    ref.read(servicesProvider).settings.lastProjectId = id;
+    state = id;
+  }
+}
+
+final currentProjectIdProvider = NotifierProvider<CurrentProject, String?>(
+  CurrentProject.new,
+);
+
+final projectContextProvider = Provider<ProjectContext?>((ref) {
+  ref.watch(revisionProvider);
+  final id = ref.watch(currentProjectIdProvider);
+  return id == null ? null : ref.watch(workbenchProvider).context(id);
+});
+
+/// 当前项目里全部房源的评估结果，新建的在前。
+final evaluationsProvider = Provider<List<ListingEval>>((ref) {
+  ref.watch(revisionProvider);
+  final id = ref.watch(currentProjectIdProvider);
+  return id == null ? const [] : ref.watch(workbenchProvider).evaluations(id);
+});
+
+final duplicateHintsProvider = Provider<Map<String, List<DuplicateFinding>>>((
+  ref,
+) {
+  ref.watch(revisionProvider);
+  final id = ref.watch(currentProjectIdProvider);
+  return id == null
+      ? const {}
+      : ref.watch(workbenchProvider).duplicateHints(id);
+});
+
+final mcpStateProvider = StreamProvider<McpState>((ref) async* {
+  final mcp = ref.watch(servicesProvider).mcp;
+  yield mcp.state;
+  yield* mcp.states;
+});
+
+/// 对比页里选中的房源。
+class CompareSelection extends Notifier<List<String>> {
+  @override
+  List<String> build() => const [];
+
+  void toggle(String id) {
+    if (state.contains(id)) {
+      state = [
+        for (final x in state)
+          if (x != id) x,
+      ];
+    } else if (state.length < compareMax) {
+      state = [...state, id];
+    }
+  }
+
+  void set(List<String> ids) => state = ids.take(compareMax).toList();
+  void clear() => state = const [];
+}
+
+final compareSelectionProvider =
+    NotifierProvider<CompareSelection, List<String>>(CompareSelection.new);

@@ -1,0 +1,435 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_store/jujian_store.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../services.dart';
+import '../strings/common.dart';
+import '../strings/listings.dart';
+import '../widgets/common.dart';
+import 'listing_form.dart';
+
+String _titleOf(WidgetRef ref, String listingId) =>
+    ref.read(workbenchProvider).bundle(listingId)?.listing.title ?? listingId;
+
+/// 把一套草稿入库。小区的对应需要确认、或者可能已有同一套房源时先问用户。
+/// 返回入库后的房源；用户取消时返回空。
+Future<IngestResult?> ingestWithConfirm(
+  BuildContext context,
+  WidgetRef ref,
+  ListingDraft draft,
+  SourceOrigin origin,
+) async {
+  final wb = ref.read(workbenchProvider);
+  final projectId = ref.read(currentProjectIdProvider);
+  if (projectId == null) return null;
+  final plan = wb.plan(projectId, draft);
+
+  var acceptCommunity = false;
+  final match = plan.communityMatch;
+  if (match != null && match.kind.needsConfirm) {
+    final same = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(SLib.communityConfirmTitle),
+        content: Text(
+          SLib.communityConfirm(
+            draft.community!['name'] as String,
+            [
+              match.community.name,
+              if (match.community.districtName != null)
+                match.community.districtName!,
+            ].join(' · '),
+            match.kind.label,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(SLib.differentCommunity),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(SLib.sameCommunity),
+          ),
+        ],
+      ),
+    );
+    if (same == null || !context.mounted) return null;
+    acceptCommunity = same;
+  }
+
+  String? mergeInto;
+  if (plan.duplicates.isNotEmpty) {
+    // 空字符串表示“仍然新建”。
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(SLib.duplicateTitle),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(SLib.duplicateBody),
+              const SizedBox(height: 12),
+              for (final d in plan.duplicates)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          SLib.duplicateLine(
+                            _titleOf(ref, d.listingId),
+                            d.tier.label,
+                            d.reasonText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: () => Navigator.pop(context, d.listingId),
+                        child: Text(
+                          SLib.mergeInto(_titleOf(ref, d.listingId)),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(S.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, ''),
+            child: const Text(SLib.createAnyway),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return null;
+    if (choice.isNotEmpty) mergeInto = choice;
+  }
+
+  IngestResult? result;
+  runAction(context, () {
+    result = wb.ingest(
+      projectId,
+      draft,
+      origin: origin,
+      acceptCommunityMatch: acceptCommunity,
+      mergeInto: mergeInto,
+      allowAutoMerge: false,
+    );
+  });
+  final r = result;
+  if (r != null && r.merged && context.mounted) {
+    showMessage(context, SLib.mergedInto(r.reason ?? ''));
+  }
+  return r;
+}
+
+/// 打开空白表单并入库。[source] 是随房源保存的来源记录。
+Future<IngestResult?> createFromForm(
+  BuildContext context,
+  WidgetRef ref, {
+  Map<String, Object?>? source,
+}) async {
+  final form = await showListingForm(
+    context,
+    title: SLib.formCreateTitle,
+    withCommunity: true,
+    sourceText: source?['raw_text'] as String?,
+    sourceUrl: source?['url'] as String?,
+  );
+  if (form == null || !context.mounted) return null;
+  final draft = normalizeDraft(formToExchange(form, source: source));
+  return ingestWithConfirm(context, ref, draft, SourceOrigin.manual);
+}
+
+final _urlOnly = RegExp(r'^https?://\S+$');
+final _urlInText = RegExp(r'https?://[^\s，。）)]+');
+
+/// 粘贴文字或链接：原文存为来源记录，并显示在表单旁边。
+Future<IngestResult?> createFromPaste(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final controller = TextEditingController();
+  final text = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text(SLib.pasteTitle),
+      content: SizedBox(
+        width: 560,
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 8,
+          maxLines: 16,
+          decoration: const InputDecoration(
+            labelText: SLib.pasteLabel,
+            alignLabelWithHint: true,
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(S.cancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            final t = controller.text.trim();
+            if (t.isEmpty) {
+              showMessage(context, SLib.pasteEmpty);
+              return;
+            }
+            Navigator.pop(context, t);
+          },
+          child: const Text(SLib.next),
+        ),
+      ],
+    ),
+  );
+  if (text == null || !context.mounted) return null;
+  final source = <String, Object?>{
+    if (_urlOnly.hasMatch(text))
+      'url': text
+    else ...{
+      'raw_text': text,
+      'url': ?_urlInText.firstMatch(text)?.group(0),
+    },
+  };
+  return createFromForm(context, ref, source: source);
+}
+
+/// 选择标准交换格式的文件，预览后导入。
+Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
+  final file = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(label: SLib.importPick, extensions: ['json', 'csv']),
+    ],
+  );
+  if (file == null || !context.mounted) return;
+  final wb = ref.read(workbenchProvider);
+  final projectId = ref.read(currentProjectIdProvider);
+  if (projectId == null) return;
+
+  List<ListingDraft>? drafts;
+  runAction(context, () {
+    final text = utf8.decode(File(file.path).readAsBytesSync());
+    drafts = p.extension(file.path).toLowerCase() == '.csv'
+        ? parseExchangeCsv(text)
+        : parseExchangeJson(text);
+  });
+  final list = drafts;
+  if (list == null || !context.mounted) return;
+  if (list.isEmpty) {
+    showMessage(context, SLib.importEmpty);
+    return;
+  }
+  final plans = [for (final d in list) wb.plan(projectId, d)];
+
+  String planText(IngestPlan plan) {
+    final certain = plan.certain;
+    if (certain != null) {
+      return SLib.importWillMerge(_titleOf(ref, certain.listingId));
+    }
+    if (plan.duplicates.isNotEmpty) {
+      return SLib.importLikely(_titleOf(ref, plan.duplicates.first.listingId));
+    }
+    return SLib.importWillCreate;
+  }
+
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final theme = Theme.of(context);
+      return AlertDialog(
+        title: const Text(SLib.importTitle),
+        content: SizedBox(
+          width: 640,
+          height: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${file.name} · ${SLib.importCount(list.length)}'),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: list.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, i) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(list[i].title),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(planText(plans[i])),
+                        for (final w in list[i].warnings)
+                          Text(
+                            w,
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(S.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(SLib.importDo),
+          ),
+        ],
+      );
+    },
+  );
+  if (go != true || !context.mounted) return;
+
+  var created = 0;
+  var merged = 0;
+  runAction(context, () {
+    for (final d in list) {
+      final r = wb.ingest(projectId, d, origin: SourceOrigin.fileImport);
+      r.merged ? merged++ : created++;
+    }
+  });
+  if (context.mounted && created + merged > 0) {
+    showMessage(context, SLib.importDone(created, merged));
+  }
+}
+
+/// 两套可能重复的房源的合并确认。合并后返回保留下来的房源。
+Future<String?> showMergeDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  required String listingId,
+  required DuplicateFinding finding,
+}) async {
+  final wb = ref.read(workbenchProvider);
+  final a = wb.evaluation(listingId);
+  final b = wb.evaluation(finding.listingId);
+  if (a == null || b == null) return null;
+
+  Widget column(ListingEval e) {
+    final c = e.bundle.community;
+    final m = e.cost.monthlyTotal;
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                e.listing.title,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 6),
+              InfoRow(SLib.colCommunity, c?.name),
+              for (final key in const [
+                'rental_type',
+                'building',
+                'unit',
+                'room_no',
+                'floor',
+                'area_sqm',
+                'room_area_sqm',
+                'monthly_rent',
+              ])
+                InfoRow(
+                  fieldSpec(key)!.label,
+                  fieldSpec(key)!.format(listingValues(e.bundle)[key]),
+                ),
+              InfoRow(
+                SLib.colMonthly,
+                m.hasBasis ? formatMoney(m.total) : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 返回要保留的房源；空字符串表示“不是同一套”。
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text(SLib.mergeTitle),
+      content: SizedBox(
+        width: 760,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(SLib.mergeReason(finding.tier.label, finding.reasonText)),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [column(a), column(b)],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              SLib.mergeKeepHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(S.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, ''),
+          child: const Text(SLib.notSame),
+        ),
+        FilledButton.tonal(
+          onPressed: () => Navigator.pop(context, b.listing.id),
+          child: Text(SLib.mergeKeep(b.listing.title)),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, a.listing.id),
+          child: Text(SLib.mergeKeep(a.listing.title)),
+        ),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return null;
+  if (choice.isEmpty) {
+    if (runAction(context, () => wb.markDistinct(a.listing.id, b.listing.id))) {
+      showMessage(context, SLib.markedDistinct);
+    }
+    return null;
+  }
+  final drop = choice == a.listing.id ? b.listing.id : a.listing.id;
+  if (!runAction(context, () => wb.mergeListings(choice, drop))) return null;
+  ref.read(compareSelectionProvider.notifier).clear();
+  showMessage(context, SLib.merged);
+  return choice;
+}
