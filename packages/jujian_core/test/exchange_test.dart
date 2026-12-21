@@ -266,7 +266,8 @@ void main() {
         ),
       );
       expect(a.compareTo(b), lessThan(0));
-      expect(a, isNot(gen.next()));
+      final c = gen.next();
+      expect(b.compareTo(c), lessThan(0), reason: '同一毫秒内也递增');
     });
   });
 }
