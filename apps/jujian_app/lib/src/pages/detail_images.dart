@@ -381,7 +381,7 @@ class ImagesSection extends ConsumerWidget {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    SImages.notSavedHint,
+                                    SImages.someNotSaved,
                                     style: theme.textTheme.bodySmall,
                                   ),
                                 ),

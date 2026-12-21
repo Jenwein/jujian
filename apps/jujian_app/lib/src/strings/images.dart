@@ -20,6 +20,7 @@ abstract final class SImages {
   static const unsetCover = '取消封面';
   static const notSaved = '未保存到本地';
   static const notSavedHint = '平台上的这张图片没能下载保存，只留下了网址。';
+  static const someNotSaved = '平台上有图片没能下载保存，只留下了网址。';
   static const retry = '重新下载';
   static const saving = '正在保存平台上的图片…';
   static String retried(int n) => n > 0 ? '保存了 $n 张图片' : '还是没能保存，网址可能已经失效';
