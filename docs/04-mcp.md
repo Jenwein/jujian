@@ -5,11 +5,11 @@
 ## 运行方式
 
 - MCP 服务由运行中的居见应用提供，在设置里开启。
-- 服务只监听本机回环地址，默认地址为 `http://127.0.0.1:47800/mcp`，端口可改。
+- 服务只监听本机回环地址，默认地址为 `http://127.0.0.1:17800/mcp`，端口可改。
 - 连接需要访问令牌。令牌在设置里生成和重置，通过请求头 `Authorization: Bearer <令牌>` 传递。
 - 对只支持本地启动方式的 AI 客户端，使用转接程序 `jujian-mcp`。它由客户端启动，把标准输入输出转接到上面的地址。
 - 居见应用没有运行时，MCP 服务不可用，转接程序返回“居见未运行”的错误。
-- 转接程序从环境变量 `JUJIAN_MCP_TOKEN` 读取令牌；端口改过时，用环境变量 `JUJIAN_MCP_URL` 指定地址，例如 `http://127.0.0.1:47801/mcp`。
+- 转接程序从环境变量 `JUJIAN_MCP_TOKEN` 读取令牌；端口改过时，用环境变量 `JUJIAN_MCP_URL` 指定地址，例如 `http://127.0.0.1:17801/mcp`。
 
 ### 连接示例
 
@@ -18,7 +18,7 @@
 Claude Code：
 
 ```
-claude mcp add --transport http jujian http://127.0.0.1:47800/mcp --header "Authorization: Bearer ${JUJIAN_MCP_TOKEN}"
+claude mcp add --transport http jujian http://127.0.0.1:17800/mcp --header "Authorization: Bearer ${JUJIAN_MCP_TOKEN}"
 ```
 
 使用转接程序的客户端配置，`command` 填转接程序的完整路径；设置页的连接说明里给出填好路径的配置：

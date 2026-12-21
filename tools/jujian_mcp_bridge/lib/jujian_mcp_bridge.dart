@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 /// 居见应用里 MCP 服务的默认地址。
-const defaultEndpoint = 'http://127.0.0.1:47800/mcp';
+const defaultEndpoint = 'http://127.0.0.1:17800/mcp';
 
 /// 存放访问令牌的环境变量。
 const tokenVariable = 'JUJIAN_MCP_TOKEN';

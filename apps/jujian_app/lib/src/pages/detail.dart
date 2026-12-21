@@ -118,7 +118,7 @@ class DetailPage extends ConsumerWidget {
               scheme.surfaceContainerHighest,
               scheme.onSurfaceVariant,
             );
-      return InkWell(
+      return TapArea(
         onTap: () => showClaimsDialog(context, listingId: listingId, spec: f),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -185,6 +185,7 @@ class DetailPage extends ConsumerWidget {
           ),
         ),
         PopupMenuButton<String>(
+          tooltip: S.moreActions,
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'delete', child: Text(SDetail.deleteListing)),
           ],

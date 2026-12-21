@@ -33,17 +33,61 @@ abstract interface class SecretStore {
   Future<void> write(String key, String value);
 }
 
+/// 这台机器上没有可用的系统凭据存储。
+class SecretStoreUnavailable implements Exception {
+  const SecretStoreUnavailable();
+}
+
 /// 使用操作系统的凭据存储。
+///
+/// Linux 上凭据存储由桌面环境的密钥环服务（Secret Service）提供。
+/// 没有这个服务时读写都抛出 [SecretStoreUnavailable]。
 class SystemSecretStore implements SecretStore {
-  const SystemSecretStore();
+  SystemSecretStore();
   static const _storage = FlutterSecureStorage();
+  static const _secretService = 'org.freedesktop.secrets';
+
+  late final Future<bool> _available = _checkAvailable();
+
+  Future<bool> _checkAvailable() async {
+    if (!Platform.isLinux) return true;
+    for (final method in const ['ListNames', 'ListActivatableNames']) {
+      try {
+        final r = await Process.run('gdbus', [
+          'call',
+          '--session',
+          '--dest',
+          'org.freedesktop.DBus',
+          '--object-path',
+          '/org/freedesktop/DBus',
+          '--method',
+          'org.freedesktop.DBus.$method',
+        ]);
+        if (r.exitCode == 0 && '${r.stdout}'.contains(_secretService)) {
+          return true;
+        }
+      } on ProcessException {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _require() async {
+    if (!await _available) throw const SecretStoreUnavailable();
+  }
 
   @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  Future<String?> read(String key) async {
+    await _require();
+    return _storage.read(key: key);
+  }
 
   @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) async {
+    await _require();
+    await _storage.write(key: key, value: value);
+  }
 }
 
 /// 只在内存里保存，用于测试。

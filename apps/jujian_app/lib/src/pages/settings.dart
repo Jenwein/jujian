@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_mcp/jujian_mcp.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -58,7 +59,7 @@ class _McpSectionState extends ConsumerState<_McpSection> {
           'command': bridgePath(),
           'env': {
             'JUJIAN_MCP_TOKEN': token ?? '',
-            if (state.port != 47800) 'JUJIAN_MCP_URL': endpoint,
+            if (state.port != defaultMcpPort) 'JUJIAN_MCP_URL': endpoint,
           },
         },
       },
@@ -88,13 +89,17 @@ class _McpSectionState extends ConsumerState<_McpSection> {
             contentPadding: EdgeInsets.zero,
             title: const Text(SSettings.mcpEnable),
             subtitle: Text(
-              state.error != null
-                  ? SSettings.mcpFailed(state.error!)
+              state.noSecretStore
+                  ? SSettings.mcpNoSecretStore
+                  : state.error != null
+                  ? SSettings.mcpFailed(state.port, state.error!)
                   : state.running
                   ? SSettings.mcpRunning
                   : SSettings.mcpStopped,
               style: TextStyle(
-                color: state.error != null ? scheme.error : null,
+                color: state.error != null || state.noSecretStore
+                    ? scheme.error
+                    : null,
               ),
             ),
             value: state.enabled,

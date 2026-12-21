@@ -235,6 +235,7 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
       subtitle: p.status.label,
       actions: [
         PopupMenuButton<String>(
+          tooltip: S.moreActions,
           itemBuilder: (context) => [
             PopupMenuItem(
               value: 'status',

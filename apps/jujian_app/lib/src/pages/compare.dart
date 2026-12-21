@@ -135,7 +135,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       children: [
         const Padding(padding: EdgeInsets.all(8), child: Text(SCompare.field)),
         for (final e in cmp.listings)
-          InkWell(
+          TapArea(
             onTap: () => context.go('/library/${e.listing.id}'),
             child: Padding(
               padding: const EdgeInsets.all(8),

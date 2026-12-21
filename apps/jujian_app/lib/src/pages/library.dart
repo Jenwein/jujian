@@ -384,15 +384,19 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                         .toggle(e.listing.id),
                     cells: [
                       DataCell(
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 260),
-                          child: Text(
-                            e.listing.title,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: theme.colorScheme.primary),
+                        TapArea(
+                          onTap: () => context.go('/library/${e.listing.id}'),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 260),
+                            child: Text(
+                              e.listing.title,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
                           ),
                         ),
-                        onTap: () => context.go('/library/${e.listing.id}'),
                       ),
                       DataCell(
                         Text(e.bundle.community?.name ?? SLib.noCommunity),
@@ -529,7 +533,7 @@ class _ListingCard extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: TapArea(
         onTap: () => context.go('/library/${l.id}'),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
@@ -623,7 +627,7 @@ class _ListingCard extends ConsumerWidget {
                           : scheme.onSurfaceVariant,
                     ),
                     if (hints.isNotEmpty)
-                      InkWell(
+                      TapArea(
                         onTap: () => showMergeDialog(
                           context,
                           ref,

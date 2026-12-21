@@ -419,7 +419,7 @@ class SourcesSection extends ConsumerWidget {
                           style: theme.textTheme.titleSmall,
                         ),
                         if (s.url != null)
-                          InkWell(
+                          TapArea(
                             onTap: () {
                               final uri = Uri.tryParse(s.url!);
                               if (uri != null &&

@@ -384,3 +384,17 @@ DateTime? parseLocalTime(String text) {
   if (hour > 23 || minute > 59) return null;
   return DateTime(int.parse(m.group(1)!), month, day, hour, minute);
 }
+
+/// 可以点击的一块内容，读屏软件把它当作按钮。
+class TapArea extends StatelessWidget {
+  const TapArea({super.key, required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(onTap: onTap, child: child),
+  );
+}

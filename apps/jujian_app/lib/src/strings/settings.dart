@@ -5,7 +5,10 @@ abstract final class SSettings {
   static const mcpEnable = '开启 MCP 服务';
   static const mcpRunning = '运行中';
   static const mcpStopped = '未开启';
-  static String mcpFailed(String why) => '没有启动成功：$why';
+  static String mcpFailed(int port, String why) =>
+      '没有启动成功：端口 $port 用不了，可能被其他程序占用或被系统保留，换一个端口再试。（$why）';
+  static const mcpNoSecretStore =
+      '没有启动：这台电脑没有可用的系统密钥环，访问令牌没有地方保存。装好并登录密钥环服务（例如 gnome-keyring）后再开启。';
   static const port = '端口';
   static const portInvalid = '端口是 1024 到 65535 之间的数字';
   static const apply = '应用';

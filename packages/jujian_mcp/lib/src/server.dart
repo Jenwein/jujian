@@ -11,7 +11,7 @@ import 'prompts.dart';
 import 'tools.dart';
 
 /// MCP 服务的默认端口。
-const defaultMcpPort = 47800;
+const defaultMcpPort = 17800;
 
 /// 从 `Authorization` 请求头里取出令牌并与 [expected] 比较。
 bool checkBearer(String? header, String expected) {

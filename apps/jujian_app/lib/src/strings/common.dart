@@ -1,5 +1,6 @@
 /// 各页面共用的界面文字。
 abstract final class S {
+  static const moreActions = '更多操作';
   static const appName = '居见';
   static const appTagline = '个人的租房工作台';
 

@@ -19,6 +19,7 @@ class McpState {
     required this.running,
     this.token,
     this.error,
+    this.noSecretStore = false,
   });
 
   final bool enabled;
@@ -28,6 +29,9 @@ class McpState {
 
   /// 启动失败的原因。
   final String? error;
+
+  /// 系统凭据存储不可用，令牌没有地方保存。
+  final bool noSecretStore;
 }
 
 /// 应用里的 MCP 服务：按设置启停，管理访问令牌。
@@ -41,6 +45,7 @@ class McpController {
   JujianMcpServer? _server;
   String? _token;
   String? _error;
+  bool _noSecretStore = false;
 
   Stream<McpState> get states => _states.stream;
 
@@ -50,6 +55,7 @@ class McpController {
     running: _server?.isRunning ?? false,
     token: _token,
     error: _error,
+    noSecretStore: _noSecretStore,
   );
 
   void _emit() => _states.add(state);
@@ -68,10 +74,7 @@ class McpController {
   Future<void> _start() async {
     await _stop();
     _error = null;
-    if (_token == null) {
-      _token = generateToken();
-      await _secrets.write(_tokenKey, _token!);
-    }
+    if (_token == null && !await _newToken()) return;
     final server = JujianMcpServer(
       workbench: _workbench,
       token: _token!,
@@ -81,8 +84,22 @@ class McpController {
       await server.start();
       _server = server;
     } on SocketException catch (e) {
-      _error = e.message;
+      _error = e.osError?.message ?? e.message;
     }
+  }
+
+  /// 生成并保存一个新令牌；没有地方保存时返回 false，令牌保持原样。
+  Future<bool> _newToken() async {
+    final token = generateToken();
+    try {
+      await _secrets.write(_tokenKey, token);
+    } on SecretStoreUnavailable {
+      _noSecretStore = true;
+      return false;
+    }
+    _noSecretStore = false;
+    _token = token;
+    return true;
   }
 
   Future<void> _stop() async {
@@ -98,6 +115,7 @@ class McpController {
     } else {
       await _stop();
       _error = null;
+      _noSecretStore = false;
     }
     _emit();
   }
@@ -110,9 +128,7 @@ class McpController {
 
   /// 换一个新令牌；旧令牌立即失效。
   Future<void> resetToken() async {
-    _token = generateToken();
-    await _secrets.write(_tokenKey, _token!);
-    if (_settings.mcpEnabled) await _start();
+    if (await _newToken() && _settings.mcpEnabled) await _start();
     _emit();
   }
 
@@ -140,7 +156,7 @@ class AppServices {
       data: data,
       store: Store.open(data.database.path),
       settings: AppSettings(File(p.join(root.path, 'settings.json'))),
-      secrets: secrets ?? const SystemSecretStore(),
+      secrets: secrets ?? SystemSecretStore(),
     );
   }
 
