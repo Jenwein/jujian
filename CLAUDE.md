@@ -29,12 +29,10 @@
 
 ## 验证
 
-- 每块工作完成前运行以下命令并确认通过：
+- 每块工作完成前在仓库根目录运行以下命令并确认通过。它依次检查格式、做静态分析，并跑每个包的测试：
 
 ```
-dart format --output=none --set-exit-if-changed .
-flutter analyze
-flutter test apps/jujian_app packages/jujian_core packages/jujian_store packages/jujian_mcp
+dart run tool/verify.dart
 ```
 
 - 涉及界面的改动，在 Windows 上构建并启动应用实际检查：

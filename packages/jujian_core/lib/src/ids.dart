@@ -34,9 +34,8 @@ class IdGenerator {
       _lastMs = ms;
     }
     _last = bytes;
-    final hex = [
-      for (final b in bytes) b.toRadixString(16).padLeft(2, '0'),
-    ].join();
+    final hex = [for (final b in bytes) b.toRadixString(16).padLeft(2, '0')]
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
         '${hex.substring(20)}';
