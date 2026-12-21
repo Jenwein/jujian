@@ -109,6 +109,12 @@ int? _nonNegative(String s) {
   return n == null || n < 0 ? null : n;
 }
 
+/// 输入框的标题：字段名后面带单位，例如“整套面积（平方米）”“月租（元）”。
+String fieldInputLabel(FieldSpec spec) {
+  final unit = spec.kind == FieldKind.money ? spec.unit ?? S.yuan : spec.unit;
+  return unit == null ? spec.label : '${spec.label}（$unit）';
+}
+
 /// 按字段的类型给出对应的输入控件。[value] 和 [onChanged] 用的是字段在
 /// JSON 里的写法；空值表示未知。
 class FieldInput extends StatelessWidget {
@@ -152,16 +158,15 @@ class FieldInput extends StatelessWidget {
           );
         }
         return ValueTextField<int>(
-          label: spec.label,
+          label: fieldInputLabel(spec),
           value: value as int?,
           format: (v) => '$v',
           parse: spec.key == 'floor' ? int.tryParse : _nonNegative,
           onChanged: onChanged,
-          suffix: spec.unit,
         );
       case FieldKind.decimal:
         return ValueTextField<double>(
-          label: spec.label,
+          label: fieldInputLabel(spec),
           value: (value as num?)?.toDouble(),
           format: formatNumber,
           parse: (s) {
@@ -169,11 +174,10 @@ class FieldInput extends StatelessWidget {
             return d == null || d < 0 ? null : d;
           },
           onChanged: onChanged,
-          suffix: spec.unit,
         );
       case FieldKind.money:
         return ValueTextField<int>(
-          label: spec.label,
+          label: fieldInputLabel(spec),
           value: value as int?,
           format: formatYuan,
           parse: (s) {
@@ -182,7 +186,6 @@ class FieldInput extends StatelessWidget {
           },
           onChanged: onChanged,
           errorText: S.invalidMoney,
-          suffix: spec.unit ?? S.yuan,
         );
       case FieldKind.date:
         return DateInput(

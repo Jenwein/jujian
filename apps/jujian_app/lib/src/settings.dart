@@ -151,6 +151,39 @@ class AppSettings {
     _save();
   }
 
+  /// 外观：`system` 跟随系统、`light` 浅色、`dark` 深色。
+  String get themeMode => switch (_values['theme_mode']) {
+    'light' => 'light',
+    'dark' => 'dark',
+    _ => 'system',
+  };
+  set themeMode(String value) {
+    _values['theme_mode'] = value;
+    _save();
+  }
+
+  /// 界面字体；为空时跟随系统。
+  String? get fontFamily => _values['font_family'] as String?;
+
+  /// 界面字体显示给用户看的名称。
+  String? get fontLabel => _values['font_label'] as String?;
+
+  void setFont(String? family, String? label) {
+    _values['font_family'] = family;
+    _values['font_label'] = label;
+    _save();
+  }
+
+  /// 文字大小相对于标准大小的倍数。
+  double get textScale => switch (_values['text_scale']) {
+    final num n when n >= 0.8 && n <= 1.5 => n.toDouble(),
+    _ => 1.0,
+  };
+  set textScale(double value) {
+    _values['text_scale'] = value;
+    _save();
+  }
+
   bool get libraryAsBoard => _values['library_as_board'] != false;
   set libraryAsBoard(bool value) {
     _values['library_as_board'] = value;

@@ -7,6 +7,7 @@ import 'package:jujian_mcp/jujian_mcp.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:path/path.dart' as p;
 
+import 'fonts.dart';
 import 'settings.dart';
 
 const _tokenKey = 'mcp_token';
@@ -252,6 +253,62 @@ final duplicateHintsProvider = Provider<Map<String, List<DuplicateFinding>>>((
       ? const {}
       : ref.watch(workbenchProvider).duplicateHints(id);
 });
+
+/// 界面的外观设置。
+class Appearance {
+  const Appearance({
+    required this.themeMode,
+    required this.textScale,
+    this.fontFamily,
+    this.fontLabel,
+  });
+
+  /// `system`、`light` 或 `dark`。
+  final String themeMode;
+  final double textScale;
+  final String? fontFamily;
+  final String? fontLabel;
+}
+
+class AppearanceController extends Notifier<Appearance> {
+  AppSettings get _settings => ref.read(servicesProvider).settings;
+
+  @override
+  Appearance build() {
+    final s = ref.watch(servicesProvider).settings;
+    return Appearance(
+      themeMode: s.themeMode,
+      textScale: s.textScale,
+      fontFamily: s.fontFamily,
+      fontLabel: s.fontLabel,
+    );
+  }
+
+  void setThemeMode(String mode) {
+    _settings.themeMode = mode;
+    ref.invalidateSelf();
+  }
+
+  void setTextScale(double scale) {
+    _settings.textScale = scale;
+    ref.invalidateSelf();
+  }
+
+  /// [font] 为空表示跟随系统。
+  void setFont(SystemFont? font) {
+    _settings.setFont(font?.family, font?.label);
+    ref.invalidateSelf();
+  }
+}
+
+final appearanceProvider = NotifierProvider<AppearanceController, Appearance>(
+  AppearanceController.new,
+);
+
+/// 系统已安装的字体，第一次用到时才去查。
+final systemFontsProvider = FutureProvider<List<SystemFont>>(
+  (ref) => listSystemFonts(),
+);
 
 final mcpStateProvider = StreamProvider<McpState>((ref) async* {
   final mcp = ref.watch(servicesProvider).mcp;

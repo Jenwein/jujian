@@ -17,6 +17,42 @@ import 'listing_form.dart';
 String _titleOf(WidgetRef ref, String listingId) =>
     ref.read(workbenchProvider).bundle(listingId)?.listing.title ?? listingId;
 
+/// 问用户草稿里填的小区和已有的 [match] 是不是同一个。[dismissible] 为假时
+/// 必须二选一。返回空表示用户取消。
+Future<bool?> askSameCommunity(
+  BuildContext context,
+  ListingDraft draft,
+  CommunityMatch match, {
+  bool dismissible = true,
+}) => showDialog<bool>(
+  context: context,
+  barrierDismissible: dismissible,
+  builder: (context) => AlertDialog(
+    title: const Text(SLib.communityConfirmTitle),
+    content: Text(
+      SLib.communityConfirm(
+        draft.community!['name'] as String,
+        [
+          match.community.name,
+          if (match.community.districtName != null)
+            match.community.districtName!,
+        ].join(' · '),
+        match.kind.label,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text(SLib.differentCommunity),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: const Text(SLib.sameCommunity),
+      ),
+    ],
+  ),
+);
+
 /// 把一套草稿入库。小区的对应需要确认、或者可能已有同一套房源时先问用户。
 /// 返回入库后的房源；用户取消时返回空。
 Future<IngestResult?> ingestWithConfirm(
@@ -28,40 +64,15 @@ Future<IngestResult?> ingestWithConfirm(
   final wb = ref.read(workbenchProvider);
   final projectId = ref.read(currentProjectIdProvider);
   if (projectId == null) return null;
-  final plan = wb.plan(projectId, draft);
+  var plan = wb.plan(projectId, draft);
 
   var acceptCommunity = false;
   final match = plan.communityMatch;
   if (match != null && match.kind.needsConfirm) {
-    final same = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(SLib.communityConfirmTitle),
-        content: Text(
-          SLib.communityConfirm(
-            draft.community!['name'] as String,
-            [
-              match.community.name,
-              if (match.community.districtName != null)
-                match.community.districtName!,
-            ].join(' · '),
-            match.kind.label,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text(SLib.differentCommunity),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(SLib.sameCommunity),
-          ),
-        ],
-      ),
-    );
+    final same = await askSameCommunity(context, draft, match);
     if (same == null || !context.mounted) return null;
     acceptCommunity = same;
+    if (!same) plan = wb.plan(projectId, draft, acceptCommunityMatch: false);
   }
 
   String? mergeInto;
@@ -255,6 +266,13 @@ Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
     return SLib.importWillCreate;
   }
 
+  String? communityText(IngestPlan plan) {
+    final match = plan.communityMatch;
+    return match != null && match.kind.needsConfirm
+        ? SLib.importCommunityAsk(match.community.name)
+        : null;
+  }
+
   final go = await showDialog<bool>(
     context: context,
     builder: (context) {
@@ -281,6 +299,7 @@ Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(planText(plans[i])),
+                        if (communityText(plans[i]) case final t?) Text(t),
                         for (final w in list[i].warnings)
                           Text(
                             w,
@@ -309,14 +328,32 @@ Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
   );
   if (go != true || !context.mounted) return;
 
+  // 逐套入库。小区的叫法与已有小区相近时先问是不是同一个；同一种叫法只问一次。
+  // 文件里前面的房源新建的小区，后面的房源也会对上，所以每套入库前重新判断。
   var created = 0;
   var merged = 0;
-  runAction(context, () {
-    for (final d in list) {
-      final r = wb.ingest(projectId, d, origin: SourceOrigin.fileImport);
-      r.merged ? merged++ : created++;
+  final answers = <(String, String), bool>{};
+  for (final d in list) {
+    var accept = false;
+    final match = wb.plan(projectId, d).communityMatch;
+    if (match != null && match.kind.needsConfirm) {
+      final key = (d.community!['name'] as String, match.community.id);
+      accept = answers[key] ??=
+          await askSameCommunity(context, d, match, dismissible: false) ??
+          false;
+      if (!context.mounted) return;
     }
-  });
+    final ok = runAction(context, () {
+      final r = wb.ingest(
+        projectId,
+        d,
+        origin: SourceOrigin.fileImport,
+        acceptCommunityMatch: accept,
+      );
+      r.merged ? merged++ : created++;
+    });
+    if (!ok) break;
+  }
   if (context.mounted && created + merged > 0) {
     showMessage(context, SLib.importDone(created, merged));
   }

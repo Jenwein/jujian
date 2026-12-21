@@ -80,6 +80,8 @@ abstract final class SLib {
   static const claimHint = '只对月租、押金等关键信息生效，会记入该信息的出处。';
   static const titleHint = '不填时按小区和户型自动生成';
   static const nothingChanged = '没有改动';
+  static String moreFields(int n) => '更多字段（$n 项）';
+  static const fewerFields = '只显示常用字段';
 
   // 粘贴
   static const pasteTitle = '粘贴文字或链接';
@@ -108,6 +110,8 @@ abstract final class SLib {
   static const importWillCreate = '新建';
   static String importWillMerge(String title) => '并入已有的“$title”';
   static String importLikely(String title) => '新建；可能与“$title”是同一套，导入后可以在房源上确认';
+  static String importCommunityAsk(String known) =>
+      '小区的叫法与已有的“$known”相近，导入时会问是不是同一个';
   static const importDo = '导入';
   static String importDone(int created, int merged) =>
       '已导入：新建 $created 套，并入已有 $merged 套';

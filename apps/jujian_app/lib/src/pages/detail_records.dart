@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -11,9 +10,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/detail.dart';
-import '../strings/listings.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
+import 'history_text.dart';
 
 String _same(String s) => s;
 String? _text(String s) => s;
@@ -128,6 +127,9 @@ Future<void> showClaimsDialog(
           : claimsByField(bundle.claims)[spec.key] ?? const <FieldClaim>[];
       final current = currentClaim(own);
       final names = {for (final c in bundle?.contacts ?? <Contact>[]) c.id: c};
+      final sources = {
+        for (final s in bundle?.sources ?? <SourceRecord>[]) s.id: s,
+      };
       final theme = Theme.of(context);
       return AlertDialog(
         title: Text(SDetail.claimsTitle(spec.label)),
@@ -160,13 +162,18 @@ Future<void> showClaimsDialog(
                           subtitle: Text(
                             [
                               c.origin.label,
+                              if (sources[c.sourceRecordId] case final s?)
+                                s.platform ?? s.origin.label,
                               if (c.origin == ClaimOrigin.user)
                                 c.statedBy == null
                                     ? SDetail.claimBySelf
                                     : SDetail.claimBy(
                                         names[c.statedBy]?.name ?? S.unknown,
                                       ),
-                              formatLocalTime(c.statedAt),
+                              formatLocalTime(
+                                sources[c.sourceRecordId]?.capturedAt ??
+                                    c.statedAt,
+                              ),
                             ].join(' · '),
                           ),
                           trailing: Row(
@@ -838,75 +845,6 @@ String actorLabel(String actor) {
   return actor;
 }
 
-const _listingExtraLabels = {
-  'status': SDetail.status,
-  'reject_reason': SDetail.rejectReason,
-  'community_id': SDetail.community,
-  'availability': SLib.colAvailability,
-};
-
-String _showValue(String field, Object? value) {
-  if (value == null) return S.unknown;
-  final spec = fieldSpec(field);
-  if (spec != null) {
-    try {
-      return spec.format(value);
-    } on Object {
-      // 历史里的旧写法无法按现在的字段格式显示时，原样显示。
-    }
-  }
-  if (field == 'status') {
-    return decodeCoded(ListingStatus.values, value as String?)?.label ??
-        '$value';
-  }
-  if (field == 'availability') {
-    return decodeCoded(Availability.values, value as String?)?.label ??
-        '$value';
-  }
-  if (field == 'community_id') return '…';
-  final s = value is String ? value : jsonEncode(value);
-  return s.length > 40 ? '${s.substring(0, 40)}…' : s;
-}
-
-/// 把一批修改写成几行说明。
-List<String> describeBatch(ChangeBatch batch) {
-  final lines = <String>[];
-  final touched = <String>{};
-  for (final e in batch.entries) {
-    final what = e.entity.label;
-    if (e.isCreation) {
-      lines.add(SDetail.created(what));
-    } else if (e.field == 'deleted_at') {
-      lines.add(
-        e.newValue == null ? SDetail.restored(what) : SDetail.deleted(what),
-      );
-    } else if (e.field == 'updated_at') {
-      continue;
-    } else if (e.entity == EntityType.listing || e.entity == EntityType.lease) {
-      final label =
-          fieldSpec(e.field)?.label ?? _listingExtraLabels[e.field] ?? e.field;
-      lines.add(
-        SDetail.changed(
-          label,
-          _showValue(e.field, e.oldValue),
-          _showValue(e.field, e.newValue),
-        ),
-      );
-    } else if (touched.add('${e.entity.code}:${e.entityId}')) {
-      lines.add('${S.edit}$what');
-    }
-  }
-  // 相同的说明合并成一行。
-  final counts = <String, int>{};
-  for (final l in lines) {
-    counts[l] = (counts[l] ?? 0) + 1;
-  }
-  return [
-    for (final e in counts.entries)
-      e.value == 1 ? e.key : '${e.key} ×${e.value}',
-  ];
-}
-
 /// 修改历史列表。[listingId] 和 [projectId] 限定范围。
 class HistorySection extends ConsumerStatefulWidget {
   const HistorySection({super.key, this.listingId, this.projectId});
@@ -1022,7 +960,10 @@ class _HistorySectionState extends ConsumerState<HistorySection> {
   }
 
   List<Widget> _lines(ChangeBatch b, ThemeData theme) {
-    final lines = describeBatch(b);
+    final lines = describeBatch(
+      b,
+      storeLookup(ref.read(servicesProvider).store),
+    );
     const max = 6;
     return [
       for (final l in lines.take(max))

@@ -384,14 +384,24 @@ class Workbench {
   }
 
   /// 入库前的判断：草稿里的小区对应哪个已有小区、可能与哪些房源是同一套。
-  IngestPlan plan(String projectId, ListingDraft draft) {
+  ///
+  /// 需要确认的小区对应，在 [acceptCommunityMatch] 为假时不算数：
+  /// 判断是否同一套时把草稿当作在另一个小区。
+  IngestPlan plan(
+    String projectId,
+    ListingDraft draft, {
+    bool acceptCommunityMatch = true,
+  }) {
     final query = _communityQuery(draft, _needProject(projectId));
     final match = query == null ? null : matchCommunity(query, communities());
+    final accepted =
+        match != null && (!match.kind.needsConfirm || acceptCommunityMatch);
     return IngestPlan(
       communityMatch: match,
-      duplicates: findDuplicates(_draftSubject(draft, match?.community.id), [
-        for (final b in bundles(projectId)) DedupeSubject.fromBundle(b),
-      ]),
+      duplicates: findDuplicates(
+        _draftSubject(draft, accepted ? match.community.id : null),
+        [for (final b in bundles(projectId)) DedupeSubject.fromBundle(b)],
+      ),
     );
   }
 

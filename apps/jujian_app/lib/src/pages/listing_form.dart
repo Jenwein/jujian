@@ -20,6 +20,29 @@ const _wideKinds = {
   FieldKind.otherItems,
 };
 
+/// 默认展开的常用字段；其余字段收在“更多字段”里，已经填过的照常显示。
+const _commonKeys = {
+  'title',
+  'rental_type',
+  'landlord_type',
+  'subway_station',
+  'subway_walk_minutes',
+  'bedrooms',
+  'living_rooms',
+  'bathrooms',
+  'area_sqm',
+  'floor',
+  'room_area_sqm',
+  'room_kind',
+  'available_from',
+  'monthly_rent',
+  'deposit_amount',
+  'pay_cycle_months',
+  'agent_fee',
+  'notes',
+};
+const _commonCommunityKeys = {'name', 'district_name'};
+
 /// 表单里填写的小区信息所用的键。
 const communityKeys = ['name', 'district_name', 'business_area', 'address'];
 
@@ -126,18 +149,48 @@ class _ListingFormState extends State<_ListingForm> {
   final Map<String, Object?> _community = {};
   String? _statedBy;
   bool _verified = false;
+  bool _showAll = false;
 
+  /// 按出租方式决定字段是否有意义：按间出租才有房间的信息，合租才有室友的信息。
   bool _applies(FieldSpec f) {
     final rental = _values.containsKey('rental_type')
         ? _values['rental_type']
         : widget.initial['rental_type'];
-    if (rental == null) return true;
-    if (_roomKeys.contains(f.key)) return rental != RentalType.whole.code;
     if (_sharedKeys.contains(f.key)) {
       return rental == RentalType.sharedRoom.code;
     }
+    if (_roomKeys.contains(f.key)) {
+      return rental == RentalType.sharedRoom.code ||
+          rental == RentalType.apartmentUnit.code;
+    }
     return true;
   }
+
+  /// 这次打开表单后填过的字段，收起“更多字段”后仍然显示。
+  final Set<String> _touched = {};
+
+  /// 字段现在是否显示：常用的、原来就有内容的、这次填过的，或者展开了“更多字段”。
+  bool _visible(FieldSpec f) =>
+      _applies(f) &&
+      (_showAll ||
+          _commonKeys.contains(f.key) ||
+          widget.initial[f.key] != null ||
+          _touched.contains(f.key));
+
+  bool _communityVisible(String key) =>
+      _showAll ||
+      _commonCommunityKeys.contains(key) ||
+      _touched.contains('community.$key');
+
+  /// 收在“更多字段”里、现在没有显示的字段数。
+  int get _hiddenCount =>
+      [
+        for (final f in listingFields)
+          if (widget.groups.contains(f.group) && _applies(f) && !_visible(f)) f,
+      ].length +
+      (widget.withCommunity
+          ? communityKeys.where((k) => !_communityVisible(k)).length
+          : 0);
 
   void _submit() {
     Navigator.pop(
@@ -157,20 +210,23 @@ class _ListingFormState extends State<_ListingForm> {
   Widget _group(FieldGroup group) {
     final fields = [
       for (final f in listingFields)
-        if (f.group == group && _applies(f)) f,
+        if (f.group == group && _visible(f)) f,
     ];
     if (fields.isEmpty) return const SizedBox.shrink();
     return _FormSection(
       title: group.label,
       children: [
         for (final f in fields)
-          SizedBox(
+          _FormCell(
             key: ValueKey(f.key),
-            width: _wideKinds.contains(f.kind) ? 760 : 244,
+            wide: _wideKinds.contains(f.kind),
             child: FieldInput(
               spec: f,
               value: _values[f.key],
-              onChanged: (v) => setState(() => _values[f.key] = v),
+              onChanged: (v) => setState(() {
+                _values[f.key] = v;
+                _touched.add(f.key);
+              }),
             ),
           ),
       ],
@@ -184,7 +240,10 @@ class _ListingFormState extends State<_ListingForm> {
       value: _community[key] as String?,
       format: (s) => s,
       parse: (s) => s,
-      onChanged: (v) => _community[key] = v,
+      onChanged: (v) {
+        _community[key] = v;
+        _touched.add('community.$key');
+      },
     ),
   );
 
@@ -203,8 +262,10 @@ class _ListingFormState extends State<_ListingForm> {
               children: [
                 _communityText('name', SLib.communityName),
                 _communityText('district_name', SLib.communityDistrict),
-                _communityText('business_area', SLib.communityArea),
-                _communityText('address', SLib.communityAddress),
+                if (_communityVisible('business_area'))
+                  _communityText('business_area', SLib.communityArea),
+                if (_communityVisible('address'))
+                  _communityText('address', SLib.communityAddress),
               ],
             ),
         ],
@@ -252,11 +313,28 @@ class _ListingFormState extends State<_ListingForm> {
                   onChanged: (v) => setState(() => _verified = v ?? false),
                 ),
               ),
-              SizedBox(
-                width: 760,
+              _FormCell(
+                wide: true,
                 child: Text(SLib.claimHint, style: theme.textTheme.bodySmall),
               ),
             ],
+          ),
+        if (_showAll || _hiddenCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                icon: Icon(
+                  _showAll ? Icons.expand_less : Icons.expand_more,
+                  size: 18,
+                ),
+                label: Text(
+                  _showAll ? SLib.fewerFields : SLib.moreFields(_hiddenCount),
+                ),
+                onPressed: () => setState(() => _showAll = !_showAll),
+              ),
+            ),
           ),
       ],
     );
@@ -327,6 +405,22 @@ class _ListingFormState extends State<_ListingForm> {
       ),
     );
   }
+}
+
+/// 表单里的一格。宽的一格占满整行，但不超过表单的宽度。
+class _FormCell extends StatelessWidget {
+  const _FormCell({super.key, required this.child, this.wide = false});
+
+  final Widget child;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => wide
+      ? ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: SizedBox(width: double.infinity, child: child),
+        )
+      : SizedBox(width: 244, child: child);
 }
 
 class _FormSection extends StatelessWidget {

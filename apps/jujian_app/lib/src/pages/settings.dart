@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../fonts.dart';
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/settings.dart';
@@ -23,9 +24,210 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return const PageBody(
       title: S.navSettings,
-      children: [_McpSection(), _DataSection()],
+      children: [_AppearanceSection(), _McpSection(), _DataSection()],
     );
   }
+}
+
+class _AppearanceSection extends ConsumerWidget {
+  const _AppearanceSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final look = ref.watch(appearanceProvider);
+    final control = ref.read(appearanceProvider.notifier);
+    final theme = Theme.of(context);
+
+    Widget row(String label, Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 132,
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: child),
+          ),
+        ],
+      ),
+    );
+
+    return SectionCard(
+      title: SSettings.appearance,
+      child: Column(
+        children: [
+          row(
+            SSettings.theme,
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: 'system',
+                  label: Text(SSettings.themeSystem),
+                ),
+                ButtonSegment(
+                  value: 'light',
+                  label: Text(SSettings.themeLight),
+                ),
+                ButtonSegment(value: 'dark', label: Text(SSettings.themeDark)),
+              ],
+              selected: {look.themeMode},
+              onSelectionChanged: (s) => control.setThemeMode(s.first),
+            ),
+          ),
+          row(
+            SSettings.font,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  look.fontFamily == null
+                      ? SSettings.fontSystem
+                      : look.fontLabel ?? look.fontFamily!,
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  onPressed: () => _pickFont(context, ref),
+                  child: const Text(SSettings.fontPick),
+                ),
+              ],
+            ),
+          ),
+          row(
+            SSettings.textSize,
+            SegmentedButton<double>(
+              showSelectedIcon: false,
+              segments: [
+                for (final (scale, label) in SSettings.textSizes)
+                  ButtonSegment(value: scale, label: Text(label)),
+              ],
+              selected: {
+                SSettings.textSizes
+                    .map((e) => e.$1)
+                    .reduce(
+                      (a, b) =>
+                          (a - look.textScale).abs() <=
+                              (b - look.textScale).abs()
+                          ? a
+                          : b,
+                    ),
+              },
+              onSelectionChanged: (s) => control.setTextScale(s.first),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 从系统已安装的字体里选一种；选中后立即生效。
+Future<void> _pickFont(BuildContext context, WidgetRef ref) {
+  var keyword = '';
+  return showDialog<void>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => Consumer(
+        builder: (context, ref, _) {
+          final fonts = ref.watch(systemFontsProvider);
+          final current = ref.watch(appearanceProvider).fontFamily;
+          final control = ref.read(appearanceProvider.notifier);
+          final theme = Theme.of(context);
+
+          Widget tile(SystemFont? font) => ListTile(
+            dense: true,
+            selected: font?.family == current,
+            leading: Icon(
+              font?.family == current ? Icons.check : null,
+              size: 18,
+            ),
+            title: Text(font?.label ?? SSettings.fontSystem),
+            subtitle: font == null
+                ? null
+                : Text(
+                    SSettings.fontSample,
+                    style: TextStyle(fontFamily: font.family, fontSize: 15),
+                  ),
+            onTap: () => control.setFont(font),
+          );
+
+          final Widget body = fonts.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(SSettings.fontLoading),
+            ),
+            error: (_, _) => const Text(SSettings.fontNone),
+            data: (all) {
+              final k = keyword.toLowerCase();
+              final shown = [
+                for (final f in all)
+                  if (k.isEmpty ||
+                      f.label.toLowerCase().contains(k) ||
+                      f.family.toLowerCase().contains(k))
+                    f,
+              ];
+              return ListView.builder(
+                itemCount: shown.length + 1,
+                itemBuilder: (context, i) {
+                  if (i > 0) return tile(shown[i - 1]);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      tile(null),
+                      if (all.isEmpty || shown.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            all.isEmpty
+                                ? SSettings.fontNone
+                                : SSettings.fontNoMatch,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+
+          return AlertDialog(
+            title: const Text(SSettings.fontPick),
+            content: SizedBox(
+              width: 460,
+              height: 480,
+              child: Column(
+                children: [
+                  TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search, size: 18),
+                      hintText: SSettings.fontSearch,
+                    ),
+                    onChanged: (v) => setState(() => keyword = v.trim()),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(child: body),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text(S.close),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 /// 随应用一起分发的转接程序的位置。

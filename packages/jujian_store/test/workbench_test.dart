@@ -56,6 +56,27 @@ void main() {
       expect(ab.claims.single.origin, ClaimOrigin.ai);
     });
 
+    test('小区叫法相近时，确认是同一个才提示可能是同一套', () {
+      final f = Fixture();
+      Map<String, Object?> raw(String community) => {
+        ...sampleListing,
+        'community': {'name': community, 'district_name': '浦东新区'},
+      };
+      f.ingest(raw('锦绣苑'));
+      final draft = normalizeDraft(raw('锦绣苑小区'));
+      final plan = f.wb.plan(f.projectId, draft);
+      expect(plan.communityMatch!.kind, CommunityMatchKind.normalized);
+      expect(plan.duplicates.single.tier, DuplicateTier.likely);
+      expect(
+        f.wb.plan(f.projectId, draft, acceptCommunityMatch: false).duplicates,
+        isEmpty,
+      );
+
+      final r = f.ingest(raw('锦绣苑小区'), acceptCommunityMatch: true);
+      expect(f.wb.communities().single.aliases, ['锦绣苑小区']);
+      expect(f.wb.duplicateHints(f.projectId).keys, contains(r.listingId));
+    });
+
     test('来源记录带收集时间时，说法的时间就是收集时间', () {
       final f = Fixture();
       final r = f.ingest({

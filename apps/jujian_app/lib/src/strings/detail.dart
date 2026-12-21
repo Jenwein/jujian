@@ -128,11 +128,6 @@ abstract final class SDetail {
   static String actorDataSource(String id) => '数据源 $id';
   static const undone = '已撤销';
   static const isUndo = '撤销操作';
-  static String created(String what) => '新建$what';
-  static String deleted(String what) => '删除$what';
-  static String restored(String what) => '恢复$what';
-  static String changed(String field, String from, String to) =>
-      '$field：$from → $to';
   static String moreChanges(int n) => '另有 $n 处修改';
   static const undoDone = '已撤销';
   static String undoSkipped(int n) => '已撤销；有 $n 处之后又改过，保持现状';

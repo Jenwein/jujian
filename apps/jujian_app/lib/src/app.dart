@@ -54,23 +54,24 @@ GoRouter _buildRouter() => GoRouter(
   ],
 );
 
-class JujianApp extends StatefulWidget {
+class JujianApp extends ConsumerStatefulWidget {
   const JujianApp({super.key});
 
   @override
-  State<JujianApp> createState() => _JujianAppState();
+  ConsumerState<JujianApp> createState() => _JujianAppState();
 }
 
-class _JujianAppState extends State<JujianApp> {
+class _JujianAppState extends ConsumerState<JujianApp> {
   late final GoRouter _router = _buildRouter();
 
-  ThemeData _theme(Brightness brightness) {
+  ThemeData _theme(Brightness brightness, String? fontFamily) {
     final scheme = ColorScheme.fromSeed(
       seedColor: const Color(0xFF2F6F5E),
       brightness: brightness,
     );
     return ThemeData(
       colorScheme: scheme,
+      fontFamily: fontFamily,
       visualDensity: VisualDensity.compact,
       cardTheme: CardThemeData(
         elevation: 0,
@@ -95,11 +96,28 @@ class _JujianAppState extends State<JujianApp> {
 
   @override
   Widget build(BuildContext context) {
+    final look = ref.watch(appearanceProvider);
     return MaterialApp.router(
       title: S.appName,
       debugShowCheckedModeBanner: false,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
+      theme: _theme(Brightness.light, look.fontFamily),
+      darkTheme: _theme(Brightness.dark, look.fontFamily),
+      themeMode: switch (look.themeMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
+      // 在系统的文字缩放之上再乘以设置里选的文字大小。
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        final system = media.textScaler.scale(100) / 100;
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: TextScaler.linear(system * look.textScale),
+          ),
+          child: child!,
+        );
+      },
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
