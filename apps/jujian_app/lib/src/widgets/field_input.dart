@@ -13,7 +13,7 @@ class ValueTextField<T extends Object> extends StatefulWidget {
     required this.format,
     required this.parse,
     required this.onChanged,
-    this.errorText = S.invalidNumber,
+    this.errorText,
     this.suffix,
     this.maxLines = 1,
     this.hint,
@@ -27,7 +27,9 @@ class ValueTextField<T extends Object> extends StatefulWidget {
 
   /// 内容合法时给出取值（清空时给出空值）；格式不对时不调用。
   final void Function(T? value) onChanged;
-  final String errorText;
+
+  /// 内容不合法时的提示；为空时提示填数字。
+  final String? errorText;
   final String? suffix;
   final int maxLines;
   final String? hint;
@@ -112,7 +114,9 @@ int? _nonNegative(String s) {
 /// 输入框的标题：字段名后面带单位，例如“整套面积（平方米）”“月租（元）”。
 String fieldInputLabel(FieldSpec spec) {
   final unit = spec.kind == FieldKind.money ? spec.unit ?? S.yuan : spec.unit;
-  return unit == null ? spec.label : '${spec.label}（$unit）';
+  return unit == null
+      ? spec.label
+      : tr('${spec.label}（$unit）', '${spec.label} ($unit)');
 }
 
 /// 按字段的类型给出对应的输入控件。[value] 和 [onChanged] 用的是字段在
@@ -198,7 +202,7 @@ class FieldInput extends StatelessWidget {
           label: spec.label,
           child: SegmentedButton<bool?>(
             showSelectedIcon: false,
-            segments: const [
+            segments: [
               ButtonSegment(value: null, label: Text(S.unknown)),
               ButtonSegment(value: true, label: Text(S.yes)),
               ButtonSegment(value: false, label: Text(S.no)),
@@ -223,7 +227,7 @@ class FieldInput extends StatelessWidget {
             runSpacing: 6,
             children: [
               FilterChip(
-                label: const Text(S.stillUnknown),
+                label: Text(S.stillUnknown),
                 selected: selected == null,
                 onSelected: (on) => onChanged(on ? null : <String>[]),
               ),
@@ -247,7 +251,7 @@ class FieldInput extends StatelessWidget {
         return ValueTextField<List<String>>(
           label: spec.label,
           value: (value as List?)?.cast<String>(),
-          format: (v) => v.join('、'),
+          format: (v) => v.join(tr('、', ', ')),
           parse: (s) => [
             for (final t in s.split(RegExp(r'[、,，;；\s]+')))
               if (t.isNotEmpty) t,
@@ -321,8 +325,7 @@ class CodedDropdown extends StatelessWidget {
           isDense: true,
           isExpanded: true,
           items: [
-            if (allowUnknown)
-              const DropdownMenuItem<String?>(child: Text(S.unknown)),
+            if (allowUnknown) DropdownMenuItem<String?>(child: Text(S.unknown)),
             for (final v in values)
               DropdownMenuItem<String?>(value: v.code, child: Text(v.label)),
           ],
@@ -375,13 +378,10 @@ class _PayCycleInputState extends State<PayCycleInput> {
               isDense: true,
               isExpanded: true,
               items: [
-                const DropdownMenuItem(value: _unknown, child: Text(S.unknown)),
+                DropdownMenuItem(value: _unknown, child: Text(S.unknown)),
                 for (final m in standardPayCycles)
                   DropdownMenuItem(value: m, child: Text(payCycleLabel(m))),
-                const DropdownMenuItem(
-                  value: _other,
-                  child: Text(S.payCycleOther),
-                ),
+                DropdownMenuItem(value: _other, child: Text(S.payCycleOther)),
               ],
               onChanged: (picked) {
                 if (picked == null) return;
@@ -495,12 +495,12 @@ class OtherItemsInput extends StatelessWidget {
             spacing: 6,
             children: [
               ChoiceChip(
-                label: const Text(S.stillUnknown),
+                label: Text(S.stillUnknown),
                 selected: items == null,
                 onSelected: (_) => onChanged(null),
               ),
               ChoiceChip(
-                label: const Text(S.confirmedNone),
+                label: Text(S.confirmedNone),
                 selected: items != null && items.isEmpty,
                 onSelected: (_) => onChanged(<Object?>[]),
               ),
@@ -561,7 +561,7 @@ class OtherItemsInput extends StatelessWidget {
             ),
           TextButton.icon(
             icon: const Icon(Icons.add, size: 18),
-            label: const Text(S.otherItemAdd),
+            label: Text(S.otherItemAdd),
             onPressed: () => onChanged([
               ...?items,
               {'name': '', 'amount': 0, 'cycle': FeeCycle.monthly.code},

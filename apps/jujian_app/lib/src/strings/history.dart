@@ -1,93 +1,118 @@
+import 'package:jujian_core/jujian_core.dart';
+
 /// 修改历史里每条说明的文字。
 abstract final class SHistory {
-  static String created(String what) => '新建$what';
-  static String deleted(String what) => '删除$what';
-  static String restored(String what) => '恢复$what';
-  static String edited(String what) => '修改$what';
+  static String created(String what) => tr('新建$what', 'Added: $what');
+  static String deleted(String what) => tr('删除$what', 'Deleted: $what');
+  static String restored(String what) => tr('恢复$what', 'Restored: $what');
+  static String edited(String what) => tr('修改$what', 'Changed: $what');
   static String changed(String what, String from, String to) =>
-      '$what：$from → $to';
-  static String fieldOf(String what, String field) => '$what的$field';
+      tr('$what：$from → $to', '$what: $from → $to');
+  static String fieldOf(String what, String field) =>
+      tr('$what的$field', '$what, $field');
   static String quoted(String kind, String name) => '$kind“$name”';
-  static const none = '无';
+  static String get none => tr('无', 'None');
 
-  static String risk(String label) => '风险项“$label”';
-  static String riskSet(String risk, String state) => '$risk：$state';
-  static const riskNote = '备注';
+  static String risk(String label) => tr('风险项“$label”', 'Risk “$label”');
+  static String riskSet(String risk, String state) =>
+      tr('$risk：$state', '$risk: $state');
+  static String get riskNote => tr('备注', 'Notes');
 
   static String commute(String resident, String destination) =>
-      '通勤 $resident → $destination';
-  static const commuteUnknownWho = '已删除的居住者';
-  static const commuteUnknownWhere = '已删除的目的地';
+      tr('通勤 $resident → $destination', 'Commute $resident → $destination');
+  static String get commuteUnknownWho => tr('已删除的居住者', 'a deleted resident');
+  static String get commuteUnknownWhere =>
+      tr('已删除的目的地', 'a deleted destination');
   static String commuteSet(String commute, String minutes) =>
-      '$commute：$minutes';
-  static String commuteCleared(String commute) => '清除$commute';
-  static String minutes(Object m) => '$m 分钟';
+      tr('$commute：$minutes', '$commute: $minutes');
+  static String commuteCleared(String commute) =>
+      tr('清除$commute', 'Cleared: $commute');
+  static String minutes(Object m) => tr('$m 分钟', '$m min');
 
   static String claim(String field, String value) => '$field $value';
-  static String claimAdded(String claim) => '记下另一种说法：$claim（当前采用的值没变）';
-  static String claimRemoved(String claim) => '撤回说法：$claim';
-  static String claimVerified(String claim) => '标为本人核实：$claim';
-  static String claimUnverified(String claim) => '取消本人核实：$claim';
+  static String claimAdded(String claim) => tr(
+    '记下另一种说法：$claim（当前采用的值没变）',
+    'Noted another version: $claim (the value in use did not change)',
+  );
+  static String claimRemoved(String claim) =>
+      tr('撤回说法：$claim', 'Withdrew a statement: $claim');
+  static String claimVerified(String claim) =>
+      tr('标为本人核实：$claim', 'Marked as verified by me: $claim');
+  static String claimUnverified(String claim) =>
+      tr('取消本人核实：$claim', 'No longer verified by me: $claim');
 
-  static String contactLinked(String contact) => '关联$contact';
-  static String contactUnlinked(String contact) => '移出$contact';
-  static String attachmentAdded(String name) => '添加附件“$name”';
-  static String imageAdded(String name) =>
-      name.isEmpty ? '添加图片' : '添加图片“$name”';
-  static const platformImageAdded = '登记平台上的图片';
-  static const imageSaved = '把平台上的图片保存到本地';
-  static const coverSet = '把一张图片设为封面';
-  static const coverUnset = '取消一张图片的封面';
-  static const imageMoved = '调整图片挂在哪条记录上';
-  static const imageRoom = '图片的房间';
-  static const imageCaption = '图片的说明';
+  static String contactLinked(String contact) =>
+      tr('关联$contact', 'Linked: $contact');
+  static String contactUnlinked(String contact) =>
+      tr('移出$contact', 'Removed: $contact');
+  static String attachmentAdded(String name) =>
+      tr('添加附件“$name”', 'Added attachment “$name”');
+  static String imageAdded(String name) => name.isEmpty
+      ? tr('添加图片', 'Added an image')
+      : tr('添加图片“$name”', 'Added image “$name”');
+  static String get platformImageAdded =>
+      tr('登记平台上的图片', 'Registered an image from the platform');
+  static String get imageSaved =>
+      tr('把平台上的图片保存到本地', 'Saved a platform image locally');
+  static String get coverSet => tr('把一张图片设为封面', 'Set an image as the cover');
+  static String get coverUnset =>
+      tr('取消一张图片的封面', 'Removed an image as the cover');
+  static String get imageMoved =>
+      tr('调整图片挂在哪条记录上', 'Moved an image to another record');
+  static String get imageRoom => tr('图片的房间', 'Image room');
+  static String get imageCaption => tr('图片的说明', 'Image caption');
   static String sourceWith(String source, String platform) =>
-      '$source（$platform）';
+      tr('$source（$platform）', '$source ($platform)');
   static String criterion(String resident, String kind, String text) =>
-      '$resident的$kind“$text”';
-  static const distinctPair = '记下两套房源不是同一套';
-  static const communityGone = '已删除的小区';
+      tr('$resident的$kind“$text”', '$resident, $kind “$text”');
+  static String get distinctPair =>
+      tr('记下两套房源不是同一套', 'Noted that two listings are not the same home');
+  static String get communityGone => tr('已删除的小区', 'a deleted community');
 
-  static const labels = <String, Map<String, String>>{
-    'project': {
-      'name': '名称',
-      'city_name': '城市',
-      'move_in_earliest': '最早入住',
-      'move_in_latest': '最晚入住',
-      'budget_max': '预算上限',
-      'lease_months': '预期租期',
-      'usage_defaults': '每人每月用量',
-      'status': '状态',
-      'notes': '备注',
-    },
-    'resident': {'name': '称呼', 'destinations': '通勤目的地'},
-    'community': {
-      'name': '名称',
-      'aliases': '别名',
-      'district_name': '区县',
-      'business_area': '商圈',
-      'address': '地址',
-      'build_year': '建成年份',
-      'property_company': '物业公司',
-      'heating': '供暖方式',
-      'user_rating': '环境评分',
-      'notes': '备注',
-    },
-    'contact': {
-      'name': '称呼',
-      'role': '身份',
-      'phone': '电话',
-      'wechat': '微信',
-      'company': '公司或门店',
-      'platform_account': '平台账号',
-      'notes': '备注',
-    },
-    'viewing': {
-      'mode': '方式',
-      'scheduled_at': '约定时间',
-      'visited_at': '实际看房时间',
-      'contact_id': '带看人',
-      'notes': '笔记',
-    },
-  };
+  static Map<String, Map<String, String>> get labels =>
+      <String, Map<String, String>>{
+        'project': {
+          'name': tr('名称', 'Name'),
+          'city_name': tr('城市', 'City'),
+          'move_in_earliest': tr('最早入住', 'Earliest move-in'),
+          'move_in_latest': tr('最晚入住', 'Latest move-in'),
+          'budget_max': tr('预算上限', 'Budget limit'),
+          'lease_months': tr('预期租期', 'Expected lease'),
+          'usage_defaults': tr('每人每月用量', 'Usage per person per month'),
+          'status': tr('状态', 'Status'),
+          'notes': tr('备注', 'Notes'),
+        },
+        'resident': {
+          'name': tr('称呼', 'Name'),
+          'destinations': tr('通勤目的地', 'Commute destinations'),
+        },
+        'community': {
+          'name': tr('名称', 'Name'),
+          'aliases': tr('别名', 'Aliases'),
+          'district_name': tr('区县', 'District'),
+          'business_area': tr('商圈', 'Business area'),
+          'address': tr('地址', 'Address'),
+          'build_year': tr('建成年份', 'Year built'),
+          'property_company': tr('物业公司', 'Property company'),
+          'heating': tr('供暖方式', 'Heating'),
+          'user_rating': tr('环境评分', 'Neighbourhood rating'),
+          'notes': tr('备注', 'Notes'),
+        },
+        'contact': {
+          'name': tr('称呼', 'Name'),
+          'role': tr('身份', 'Role'),
+          'phone': tr('电话', 'Phone'),
+          'wechat': tr('微信', 'WeChat'),
+          'company': tr('公司或门店', 'Company or branch'),
+          'platform_account': tr('平台账号', 'Platform account'),
+          'notes': tr('备注', 'Notes'),
+        },
+        'viewing': {
+          'mode': tr('方式', 'Type'),
+          'scheduled_at': tr('约定时间', 'Scheduled for'),
+          'visited_at': tr('实际看房时间', 'Viewed at'),
+          'contact_id': tr('带看人', 'Shown by'),
+          'notes': tr('笔记', 'Notes'),
+        },
+      };
 }

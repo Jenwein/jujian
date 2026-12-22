@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:jujian_core/jujian_core.dart';
@@ -7,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/listings.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
 import 'detail_images.dart';
@@ -15,7 +18,7 @@ import 'ingest.dart';
 /// 一种结论对应的底色和文字色。
 (Color, Color) verdictColors(Verdict verdict, ColorScheme scheme) =>
     switch (verdict) {
-      Verdict.satisfied => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      Verdict.satisfied => okColors(scheme),
       Verdict.satisfiedSoFar => cautionColors(scheme),
       Verdict.violated => (scheme.errorContainer, scheme.onErrorContainer),
       Verdict.unknown => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
@@ -177,7 +180,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     useRootOverlay: true,
     builder: (context, controller, _) => FilledButton.icon(
       icon: const Icon(Icons.add),
-      label: const Text(SLib.newListing),
+      label: Text(SLib.newListing),
       onPressed: () =>
           controller.isOpen ? controller.close() : controller.open(),
     ),
@@ -185,17 +188,17 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       MenuItemButton(
         leadingIcon: const Icon(Icons.edit_note),
         onPressed: () => _create(() => createFromForm(context, ref)),
-        child: const Text(SLib.manual),
+        child: Text(SLib.manual),
       ),
       MenuItemButton(
         leadingIcon: const Icon(Icons.content_paste),
         onPressed: () => _create(() => createFromPaste(context, ref)),
-        child: const Text(SLib.paste),
+        child: Text(SLib.paste),
       ),
       MenuItemButton(
         leadingIcon: const Icon(Icons.upload_file),
         onPressed: () => importExchangeFile(context, ref),
-        child: const Text(SLib.importFile),
+        child: Text(SLib.importFile),
       ),
     ],
   );
@@ -228,7 +231,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         SizedBox(
           width: 200,
           child: TextField(
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               isDense: true,
               prefixIcon: Icon(Icons.search, size: 18),
               hintText: SLib.keyword,
@@ -266,12 +269,12 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           onChanged: (v) => setState(() => _priceMax = v),
         ),
         FilterChip(
-          label: const Text(SLib.onlyHardOk),
+          label: Text(SLib.onlyHardOk),
           selected: _onlyHardOk,
           onSelected: (v) => setState(() => _onlyHardOk = v),
         ),
         if (_filtering)
-          TextButton(onPressed: _clear, child: const Text(SLib.clearFilters)),
+          TextButton(onPressed: _clear, child: Text(SLib.clearFilters)),
       ],
     );
   }
@@ -282,8 +285,13 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       for (final e in shown)
         if (e.listing.status == ListingStatus.rejected) e,
     ];
-    Widget column(ListingStatus status, List<ListingEval> items) => Container(
-      width: 292,
+    final columns = ListingStatus.values.length - (_showRejected ? 0 : 1);
+    Widget column(
+      ListingStatus status,
+      List<ListingEval> items,
+      double width,
+    ) => Container(
+      width: width,
       margin: const EdgeInsets.only(right: 12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
@@ -303,7 +311,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 if (status == ListingStatus.rejected)
                   TextButton(
                     onPressed: () => setState(() => _showRejected = false),
-                    child: const Text(SLib.foldRejected),
+                    child: Text(SLib.foldRejected),
                   ),
               ],
             ),
@@ -317,27 +325,35 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         ],
       ),
     );
-    return ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(24, 0, 12, 24),
-      children: [
-        for (final s in ListingStatus.values)
-          if (s != ListingStatus.rejected)
-            column(s, [
-              for (final e in shown)
-                if (e.listing.status == s) e,
-            ]),
-        if (_showRejected)
-          column(ListingStatus.rejected, rejected)
-        else if (rejected.isNotEmpty)
-          Align(
-            alignment: Alignment.topLeft,
-            child: OutlinedButton(
-              onPressed: () => setState(() => _showRejected = true),
-              child: Text(SLib.rejectedFolded(rejected.length)),
-            ),
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        // 各栏平分窗口的宽度，放不下时保持最小宽度并横向滚动。
+        final folded = rejected.isNotEmpty && !_showRejected;
+        final space = box.maxWidth - 36 - (folded ? 180 : 0);
+        final width = max(292.0, space / columns - 12);
+        return ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(24, 0, 12, 24),
+          children: [
+            for (final s in ListingStatus.values)
+              if (s != ListingStatus.rejected)
+                column(s, [
+                  for (final e in shown)
+                    if (e.listing.status == s) e,
+                ], width),
+            if (_showRejected)
+              column(ListingStatus.rejected, rejected, width)
+            else if (rejected.isNotEmpty)
+              Align(
+                alignment: Alignment.topLeft,
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _showRejected = true),
+                  child: Text(SLib.rejectedFolded(rejected.length)),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -385,6 +401,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     DataColumn col(String label, {bool numeric = false, String? tooltip}) =>
         DataColumn(
           label: Text(label),
+          columnWidth: const IntrinsicColumnWidth(flex: 1),
           numeric: numeric,
           tooltip: tooltip,
           onSort: (i, asc) => setState(() {
@@ -392,134 +409,142 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             _sortAscending = asc;
           }),
         );
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columnSpacing: 28,
-              horizontalMargin: 12,
-              sortColumnIndex: _sortColumn,
-              sortAscending: _sortAscending,
-              showCheckboxColumn: true,
-              columns: [
-                col(SLib.colTitle),
-                col(SLib.colCommunity),
-                col(SLib.colStatus),
-                col(SLib.colMonthly, numeric: true),
-                col(SLib.colCommute),
-                col(SLib.colHard),
-                col(SLib.colUnknown, tooltip: SLib.colUnknownHint),
-                col(SLib.colAvailability),
-              ],
-              rows: [
-                for (final e in rows)
-                  DataRow(
-                    selected: selection.contains(e.listing.id),
-                    onSelectChanged: (_) => ref
-                        .read(compareSelectionProvider.notifier)
-                        .toggle(e.listing.id),
-                    cells: [
-                      DataCell(
-                        TapArea(
-                          onTap: () => context.go('/library/${e.listing.id}'),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (anyCover)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: SizedBox(
-                                    width: 52,
-                                    height: 39,
-                                    child: CoverThumb(
-                                      bundle: e.bundle,
-                                      width: 52,
-                                      height: 39,
-                                      radius: 4,
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: max(0, box.maxWidth - 48),
+                ),
+                child: DataTable(
+                  columnSpacing: 28,
+                  horizontalMargin: 12,
+                  sortColumnIndex: _sortColumn,
+                  sortAscending: _sortAscending,
+                  showCheckboxColumn: true,
+                  columns: [
+                    col(SLib.colTitle),
+                    col(SLib.colCommunity),
+                    col(SLib.colStatus),
+                    col(SLib.colMonthly, numeric: true),
+                    col(SLib.colCommute),
+                    col(SLib.colHard),
+                    col(SLib.colUnknown, tooltip: SLib.colUnknownHint),
+                    col(SLib.colAvailability),
+                  ],
+                  rows: [
+                    for (final e in rows)
+                      DataRow(
+                        selected: selection.contains(e.listing.id),
+                        onSelectChanged: (_) => ref
+                            .read(compareSelectionProvider.notifier)
+                            .toggle(e.listing.id),
+                        cells: [
+                          DataCell(
+                            TapArea(
+                              onTap: () =>
+                                  context.go('/library/${e.listing.id}'),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (anyCover)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: SizedBox(
+                                        width: 52,
+                                        height: 39,
+                                        child: CoverThumb(
+                                          bundle: e.bundle,
+                                          width: 52,
+                                          height: 39,
+                                          radius: 4,
+                                        ),
+                                      ),
+                                    ),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 260,
+                                    ),
+                                    child: Text(
+                                      e.listing.title,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color:
+                                            e.listing.availability ==
+                                                Availability.gone
+                                            ? theme.colorScheme.onSurfaceVariant
+                                            : theme.colorScheme.primary,
+                                        decoration:
+                                            e.listing.availability ==
+                                                Availability.gone
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 260,
-                                ),
-                                child: Text(
-                                  e.listing.title,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color:
-                                        e.listing.availability ==
-                                            Availability.gone
-                                        ? theme.colorScheme.onSurfaceVariant
-                                        : theme.colorScheme.primary,
-                                    decoration:
-                                        e.listing.availability ==
-                                            Availability.gone
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                                ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        Text(e.bundle.community?.name ?? SLib.noCommunity),
-                      ),
-                      DataCell(Text(e.listing.status.label)),
-                      DataCell(_monthlyCell(e, theme)),
-                      DataCell(Text(commuteTexts(e).join('；'))),
-                      DataCell(
-                        HoverLines(
-                          lines: hardDetailLines(e),
-                          child: Text(
-                            hardVerdictStyle(e, theme.colorScheme).$1,
-                          ),
-                        ),
-                      ),
-                      DataCell(
-                        HoverLines(
-                          lines: keyUnknownLabels(e),
-                          child: Text(
-                            SLib.unknownBrief(
-                              e.keyUnknownCount,
-                              e.riskUnknownCount,
                             ),
                           ),
-                        ),
+                          DataCell(
+                            Text(e.bundle.community?.name ?? SLib.noCommunity),
+                          ),
+                          DataCell(Text(e.listing.status.label)),
+                          DataCell(_monthlyCell(e, theme)),
+                          DataCell(Text(commuteTexts(e).join(tr('；', '; ')))),
+                          DataCell(
+                            HoverLines(
+                              lines: hardDetailLines(e),
+                              child: Text(
+                                hardVerdictStyle(e, theme.colorScheme).$1,
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            HoverLines(
+                              lines: keyUnknownLabels(e),
+                              child: Text(
+                                SLib.unknownBrief(
+                                  e.keyUnknownCount,
+                                  e.riskUnknownCount,
+                                ),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            Text(
+                              e.listing.availability.label,
+                              style: e.listing.availability == Availability.gone
+                                  ? TextStyle(
+                                      color: theme.colorScheme.error,
+                                      fontWeight: FontWeight.w600,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ],
                       ),
-                      DataCell(
-                        Text(
-                          e.listing.availability.label,
-                          style: e.listing.availability == Availability.gone
-                              ? TextStyle(
-                                  color: theme.colorScheme.error,
-                                  fontWeight: FontWeight.w600,
-                                )
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          if (!_showRejected &&
-              rejectedCount > 0 &&
-              _status != ListingStatus.rejected.code)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: OutlinedButton(
-                onPressed: () => setState(() => _showRejected = true),
-                child: Text(SLib.rejectedFolded(rejectedCount)),
+                  ],
+                ),
               ),
             ),
-        ],
+            if (!_showRejected &&
+                rejectedCount > 0 &&
+                _status != ListingStatus.rejected.code)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: OutlinedButton(
+                  onPressed: () => setState(() => _showRejected = true),
+                  child: Text(SLib.rejectedFolded(rejectedCount)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -560,17 +585,26 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
 
     final Widget content;
     if (all.isEmpty) {
-      content = const EmptyHint(
+      content = EmptyHint(
         icon: Icons.home_outlined,
         title: SLib.emptyTitle,
         lines: [
-          '${SLib.manual}：${SLib.manualHint}',
-          '${SLib.paste}：${SLib.pasteHint}',
-          '${SLib.importFile}：${SLib.importHint}',
+          tr(
+            '${SLib.manual}：${SLib.manualHint}',
+            '${SLib.manual}: ${SLib.manualHint}',
+          ),
+          tr(
+            '${SLib.paste}：${SLib.pasteHint}',
+            '${SLib.paste}: ${SLib.pasteHint}',
+          ),
+          tr(
+            '${SLib.importFile}：${SLib.importHint}',
+            '${SLib.importFile}: ${SLib.importHint}',
+          ),
         ],
       );
     } else if (shown.isEmpty) {
-      content = const EmptyHint(title: SLib.noMatch);
+      content = EmptyHint(title: SLib.noMatch);
     } else {
       content = asBoard ? _board(shown) : _table(shown);
     }
@@ -589,19 +623,19 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                 TextButton(
                   onPressed: () =>
                       ref.read(compareSelectionProvider.notifier).clear(),
-                  child: const Text(SLib.clearSelection),
+                  child: Text(SLib.clearSelection),
                 ),
                 FilledButton.tonal(
                   onPressed: selection.length >= compareMin
                       ? () => context.go('/compare')
                       : null,
-                  child: const Text(SLib.goCompare),
+                  child: Text(SLib.goCompare),
                 ),
                 const SizedBox(width: 16),
               ],
               SegmentedButton<bool>(
                 showSelectedIcon: false,
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: true,
                     icon: Icon(Icons.view_kanban_outlined, size: 18),
@@ -703,9 +737,8 @@ class _ListingCard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
                       children: [
                         Text(
                           m.hasBasis ? formatYuan(m.total) : SLib.costUnknown,
@@ -736,7 +769,7 @@ class _ListingCard extends ConsumerWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 2, right: 8),
                         child: Text(
-                          commutes.join('；'),
+                          commutes.join(tr('；', '; ')),
                           style: theme.textTheme.bodySmall,
                         ),
                       ),

@@ -85,6 +85,8 @@ void main() {
   setUp(() {
     _root = Directory.systemTemp.createTempSync('jujian_closing_test');
     _services = AppServices.open(_root, secrets: MemorySecretStore());
+    _services.settings.language = 'zh';
+    uiLanguage = AppLanguage.zh;
     final (project, _) = _wb.createProject({'name': '春天找房', 'city_name': '上海'});
     _projectId = project.id;
     _wb.upsertResident(_projectId, {

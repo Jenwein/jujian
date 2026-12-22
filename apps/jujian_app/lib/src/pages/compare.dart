@@ -7,6 +7,7 @@ import '../services.dart';
 import '../strings/common.dart';
 import '../strings/compare.dart';
 import '../strings/images.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import 'detail_images.dart';
 
@@ -48,17 +49,21 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             useRootOverlay: true,
             builder: (context, controller, _) => ActionChip(
               avatar: const Icon(Icons.add, size: 18),
-              label: const Text(SCompare.addListing),
+              label: Text(SCompare.addListing),
               onPressed: () =>
                   controller.isOpen ? controller.close() : controller.open(),
             ),
             menuChildren: [
-              if (rest.isEmpty)
-                const MenuItemButton(child: Text(SCompare.noneLeft)),
+              if (rest.isEmpty) MenuItemButton(child: Text(SCompare.noneLeft)),
               for (final e in rest)
                 MenuItemButton(
                   onPressed: () => selection.toggle(e.listing.id),
-                  child: Text('${e.listing.title}（${e.listing.status.label}）'),
+                  child: Text(
+                    tr(
+                      '${e.listing.title}（${e.listing.status.label}）',
+                      '${e.listing.title} (${e.listing.status.label})',
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -69,11 +74,11 @@ class _ComparePageState extends ConsumerState<ComparePage> {
     final cmp = ready ? compareListings(picked) : null;
     return PageBody(
       title: S.navCompare,
-      maxWidth: 240 + 240.0 * (picked.length < 2 ? 3 : picked.length),
+      maxWidth: 240 + 560.0 * (picked.length < 2 ? 3 : picked.length),
       actions: [
         if (ready)
           FilterChip(
-            label: const Text(SCompare.onlyDiff),
+            label: Text(SCompare.onlyDiff),
             selected: _onlyDiff,
             onSelected: (v) => setState(() => _onlyDiff = v),
           ),
@@ -117,7 +122,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
         children: [
           TableRow(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(8),
                 child: Text(SImages.compareRow, style: TextStyle(fontSize: 13)),
               ),
@@ -162,10 +167,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
         TableRow(
           decoration: BoxDecoration(color: scheme.surfaceContainerHigh),
           children: [
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text(SCompare.field),
-            ),
+            Padding(padding: EdgeInsets.all(8), child: Text(SCompare.field)),
             for (final e in cmp.listings)
               TapArea(
                 onTap: () => context.go('/library/${e.listing.id}'),
@@ -213,7 +215,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(S.close),
+            child: Text(S.close),
           ),
         ],
       ),
@@ -401,7 +403,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       out.add(
         Card(
           child: ExpansionTile(
-            title: const Text(SCompare.weighted),
+            title: Text(SCompare.weighted),
             shape: const Border(),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

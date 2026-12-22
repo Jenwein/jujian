@@ -4,10 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services.dart';
 import '../strings/common.dart';
+import '../strings/listings.dart';
 import '../strings/needs.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
-import 'detail_records.dart';
+import '../widgets/region_input.dart';
 
 String _same(String s) => s;
 String? _text(String s) => s;
@@ -22,10 +23,10 @@ class WelcomePage extends ConsumerWidget {
       body: EmptyHint(
         icon: Icons.home_work_outlined,
         title: SNeeds.welcomeTitle,
-        lines: const [SNeeds.welcomeBody],
+        lines: [SNeeds.welcomeBody],
         action: FilledButton.icon(
           icon: const Icon(Icons.add),
-          label: const Text(SNeeds.createProject),
+          label: Text(SNeeds.createProject),
           onPressed: () => createProjectDialog(context, ref),
         ),
       ),
@@ -36,11 +37,11 @@ class WelcomePage extends ConsumerWidget {
 /// 新建找房项目并切换过去。
 Future<void> createProjectDialog(BuildContext context, WidgetRef ref) async {
   final name = TextEditingController();
-  final city = TextEditingController();
+  String? city;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text(SNeeds.createProject),
+      title: Text(SNeeds.createProject),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -49,18 +50,17 @@ Future<void> createProjectDialog(BuildContext context, WidgetRef ref) async {
             TextField(
               controller: name,
               autofocus: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: SNeeds.name,
                 hintText: SNeeds.nameHint,
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: city,
-              decoration: const InputDecoration(
-                labelText: SNeeds.city,
-                helperText: S.optional,
-              ),
+            CityInput(
+              label: SNeeds.city,
+              value: null,
+              helperText: SNeeds.cityHint,
+              onChanged: (v) => city = v,
             ),
           ],
         ),
@@ -68,13 +68,13 @@ Future<void> createProjectDialog(BuildContext context, WidgetRef ref) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () {
             if (name.text.trim().isNotEmpty) Navigator.pop(context, true);
           },
-          child: const Text(SNeeds.create),
+          child: Text(SNeeds.create),
         ),
       ],
     ),
@@ -83,7 +83,7 @@ Future<void> createProjectDialog(BuildContext context, WidgetRef ref) async {
   runAction(context, () {
     final (project, _) = ref.read(workbenchProvider).createProject({
       'name': name.text.trim(),
-      if (city.text.trim().isNotEmpty) 'city_name': city.text.trim(),
+      if (city != null) ...cityFields(city),
     });
     ref.read(currentProjectIdProvider.notifier).select(project.id);
   });
@@ -100,41 +100,47 @@ class NeedsPage extends ConsumerWidget {
     return PageBody(
       title: S.navNeeds,
       children: [
-        _ProjectForm(key: ValueKey(ctx.project.id), project: ctx.project),
-        SectionCard(
-          title: SNeeds.residents,
-          subtitle: SNeeds.residentsHint,
-          actions: [
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.person_add_alt, size: 18),
-              label: const Text(SNeeds.addResident),
-              onPressed: () async {
-                final name = await promptText(
-                  context,
-                  title: SNeeds.addResident,
-                  label: SNeeds.residentName,
-                );
-                if (name == null || !context.mounted) return;
-                runAction(
-                  context,
-                  () => wb.upsertResident(ctx.project.id, {'name': name}),
-                );
-              },
-            ),
-          ],
-          child: ctx.residents.isEmpty
-              ? const Text(SNeeds.noResidents)
-              : Column(
-                  children: [
-                    for (final r in ctx.residents)
-                      _ResidentCard(
-                        resident: r,
-                        criteria: ctx.criteriaOf(r.id),
+        SectionColumns(
+          flex: const [2, 3],
+          columns: [
+            [_ProjectForm(key: ValueKey(ctx.project.id), project: ctx.project)],
+            [
+              SectionCard(
+                title: SNeeds.residents,
+                subtitle: SNeeds.residentsHint,
+                actions: [
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.person_add_alt, size: 18),
+                    label: Text(SNeeds.addResident),
+                    onPressed: () async {
+                      final name = await promptText(
+                        context,
+                        title: SNeeds.addResident,
+                        label: SNeeds.residentName,
+                      );
+                      if (name == null || !context.mounted) return;
+                      runAction(
+                        context,
+                        () => wb.upsertResident(ctx.project.id, {'name': name}),
+                      );
+                    },
+                  ),
+                ],
+                child: ctx.residents.isEmpty
+                    ? Text(SNeeds.noResidents)
+                    : Column(
+                        children: [
+                          for (final r in ctx.residents)
+                            _ResidentCard(
+                              resident: r,
+                              criteria: ctx.criteriaOf(r.id),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
+              ),
+            ],
+          ],
         ),
-        HistorySection(projectId: ctx.project.id),
       ],
     );
   }
@@ -152,6 +158,7 @@ class _ProjectForm extends ConsumerStatefulWidget {
 class _ProjectFormState extends ConsumerState<_ProjectForm> {
   late Map<String, Object?> _values = _initial();
   bool _dirty = false;
+  bool _editing = false;
 
   Map<String, Object?> _initial() {
     final p = widget.project;
@@ -191,7 +198,7 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
     final ok = runAction(context, () {
       ref.read(workbenchProvider).updateProject(widget.project.id, {
         'name': name,
-        'city_name': v['city_name'],
+        ...cityFields(v['city_name'] as String?),
         'move_in_earliest': v['move_in_earliest'],
         'move_in_latest': v['move_in_latest'],
         'budget_max': v['budget_max'],
@@ -205,7 +212,10 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
       });
     });
     if (ok) {
-      setState(() => _dirty = false);
+      setState(() {
+        _dirty = false;
+        _editing = false;
+      });
       showMessage(context, SNeeds.saved);
     }
   }
@@ -234,6 +244,12 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
       title: SNeeds.projectInfo,
       subtitle: p.status.label,
       actions: [
+        if (!_editing)
+          TextButton.icon(
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(S.edit),
+            onPressed: () => setState(() => _editing = true),
+          ),
         PopupMenuButton<String>(
           tooltip: S.moreActions,
           itemBuilder: (context) => [
@@ -241,10 +257,7 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
               value: 'status',
               child: Text(closed ? SNeeds.reopenProject : SNeeds.closeProject),
             ),
-            const PopupMenuItem(
-              value: 'delete',
-              child: Text(SNeeds.deleteProject),
-            ),
+            PopupMenuItem(value: 'delete', child: Text(SNeeds.deleteProject)),
           ],
           onSelected: (action) async {
             if (action == 'status') {
@@ -268,114 +281,157 @@ class _ProjectFormState extends ConsumerState<_ProjectForm> {
           },
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: ValueTextField<String>(
-                  label: SNeeds.name,
-                  value: _values['name'] as String?,
-                  format: _same,
-                  parse: _text,
-                  onChanged: (x) => _set('name', x),
-                ),
+      child: _editing ? _form(context) : _summary(p),
+    );
+  }
+
+  Widget _summary(Project p) {
+    final u = p.usageDefaults;
+    return Column(
+      children: [
+        InfoRow(SNeeds.name, p.name),
+        InfoRow(SNeeds.city, p.cityName ?? S.notSet),
+        InfoRow(
+          SNeeds.moveIn,
+          SNeeds.dateRange(p.moveInEarliest, p.moveInLatest) ?? S.notSet,
+        ),
+        InfoRow(SNeeds.leaseMonths, '${p.leaseMonths} ${SNeeds.months}'),
+        InfoRow(
+          SNeeds.budgetBrief,
+          p.budgetMax == null
+              ? S.notSet
+              : '${formatMoney(p.budgetMax!)}${SLib.perMonth}',
+        ),
+        InfoRow(
+          SNeeds.usageBrief,
+          [
+            '${SNeeds.electricity} ${formatNumber(u.electricityKwh)} '
+                '${SNeeds.kwh}',
+            '${SNeeds.water} ${formatNumber(u.waterTon)} ${SNeeds.ton}',
+            '${SNeeds.gas} ${formatNumber(u.gasM3)} ${SNeeds.m3}',
+          ].join(' · '),
+        ),
+        if (p.notes != null) InfoRow(SNeeds.notes, p.notes),
+      ],
+    );
+  }
+
+  Widget _form(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget group(String title) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 12),
+      child: Text(title, style: theme.textTheme.titleSmall),
+    );
+    const gap = SizedBox(width: 12, height: 12);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        group(SNeeds.groupBasic),
+        ValueTextField<String>(
+          label: SNeeds.name,
+          value: _values['name'] as String?,
+          format: _same,
+          parse: _text,
+          onChanged: (x) => _set('name', x),
+        ),
+        gap,
+        CityInput(
+          label: SNeeds.city,
+          value: _values['city_name'] as String?,
+          onChanged: (x) => _set('city_name', x),
+        ),
+        gap,
+        ValueTextField<String>(
+          label: SNeeds.notes,
+          value: _values['notes'] as String?,
+          format: _same,
+          parse: _text,
+          onChanged: (x) => _set('notes', x),
+          maxLines: 2,
+        ),
+        gap,
+        group(SNeeds.groupTime),
+        Row(
+          children: [
+            Expanded(
+              child: DateInput(
+                label: SNeeds.moveInEarliest,
+                value: _values['move_in_earliest'] as String?,
+                onChanged: (x) => _set('move_in_earliest', x),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ValueTextField<String>(
-                  label: SNeeds.city,
-                  value: _values['city_name'] as String?,
-                  format: _same,
-                  parse: _text,
-                  onChanged: (x) => _set('city_name', x),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: DateInput(
-                  label: SNeeds.moveInEarliest,
-                  value: _values['move_in_earliest'] as String?,
-                  onChanged: (x) => _set('move_in_earliest', x),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: DateInput(
-                  label: SNeeds.moveInLatest,
-                  value: _values['move_in_latest'] as String?,
-                  onChanged: (x) => _set('move_in_latest', x),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ValueTextField<int>(
-                  label: SNeeds.budgetMax,
-                  value: _values['budget_max'] as int?,
-                  format: formatYuan,
-                  parse: parseYuan,
-                  errorText: S.invalidMoney,
-                  onChanged: (x) => _set('budget_max', x),
-                  suffix: S.yuan,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ValueTextField<int>(
-                  label: SNeeds.leaseMonths,
-                  value: _values['lease_months'] as int?,
-                  format: (x) => '$x',
-                  parse: (s) {
-                    final n = int.tryParse(s);
-                    return n == null || n < 1 ? null : n;
-                  },
-                  onChanged: (x) => _set('lease_months', x),
-                  suffix: SNeeds.months,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(SNeeds.usageTitle, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _usage('electricity_kwh', SNeeds.electricity, SNeeds.kwh),
-              _usage('water_ton', SNeeds.water, SNeeds.ton),
-              _usage('gas_m3', SNeeds.gas, SNeeds.m3),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ValueTextField<String>(
-            label: SNeeds.notes,
-            value: _values['notes'] as String?,
-            format: _same,
-            parse: _text,
-            onChanged: (x) => _set('notes', x),
-            maxLines: 2,
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _dirty ? _save : null,
-              child: const Text(S.save),
             ),
-          ),
-        ],
-      ),
+            gap,
+            Expanded(
+              child: DateInput(
+                label: SNeeds.moveInLatest,
+                value: _values['move_in_latest'] as String?,
+                onChanged: (x) => _set('move_in_latest', x),
+              ),
+            ),
+          ],
+        ),
+        gap,
+        ValueTextField<int>(
+          label: SNeeds.leaseMonths,
+          value: _values['lease_months'] as int?,
+          format: (x) => '$x',
+          parse: (s) {
+            final n = int.tryParse(s);
+            return n == null || n < 1 ? null : n;
+          },
+          onChanged: (x) => _set('lease_months', x),
+          suffix: SNeeds.months,
+        ),
+        gap,
+        group(SNeeds.groupBudget),
+        ValueTextField<int>(
+          label: SNeeds.budgetMax,
+          value: _values['budget_max'] as int?,
+          format: formatYuan,
+          parse: parseYuan,
+          errorText: S.invalidMoney,
+          onChanged: (x) => _set('budget_max', x),
+          suffix: S.yuan,
+        ),
+        gap,
+        ExpansionTile(
+          title: Text(SNeeds.usageGroup, style: theme.textTheme.titleSmall),
+          subtitle: Text(SNeeds.usageTitle, style: theme.textTheme.bodySmall),
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(top: 8, bottom: 8),
+          shape: const Border(),
+          expandedAlignment: Alignment.centerLeft,
+          maintainState: true,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _usage('electricity_kwh', SNeeds.electricity, SNeeds.kwh),
+                _usage('water_ton', SNeeds.water, SNeeds.ton),
+                _usage('gas_m3', SNeeds.gas, SNeeds.m3),
+              ],
+            ),
+          ],
+        ),
+        gap,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: () => setState(() {
+                _values = _initial();
+                _dirty = false;
+                _editing = false;
+              }),
+              child: Text(S.cancel),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _dirty ? _save : null, child: Text(S.save)),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -529,7 +585,7 @@ class _ResidentCard extends ConsumerWidget {
               const Spacer(),
               TextButton.icon(
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text(SNeeds.addDestination),
+                label: Text(SNeeds.addDestination),
                 onPressed: () async {
                   final d = await showDialog<Destination>(
                     context: context,
@@ -687,7 +743,7 @@ class _DestinationDialogState extends State<_DestinationDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () {
@@ -711,7 +767,7 @@ class _DestinationDialogState extends State<_DestinationDialog> {
               ),
             );
           },
-          child: const Text(S.confirm),
+          child: Text(S.confirm),
         ),
       ],
     );
@@ -766,7 +822,7 @@ class _CriterionDialogState extends State<_CriterionDialog> {
         return SegmentedButton<bool>(
           showSelectedIcon: false,
           emptySelectionAllowed: true,
-          segments: const [
+          segments: [
             ButtonSegment(value: true, label: Text(S.yes)),
             ButtonSegment(value: false, label: Text(S.no)),
           ],
@@ -817,7 +873,7 @@ class _CriterionDialogState extends State<_CriterionDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             InputDecorator(
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: SNeeds.field,
                 isDense: true,
                 border: OutlineInputBorder(),
@@ -838,7 +894,7 @@ class _CriterionDialogState extends State<_CriterionDialog> {
             const SizedBox(height: 12),
             if (_field.ops.length > 1) ...[
               InputDecorator(
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: SNeeds.op,
                   isDense: true,
                   border: OutlineInputBorder(),
@@ -886,7 +942,7 @@ class _CriterionDialogState extends State<_CriterionDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () {
@@ -906,7 +962,7 @@ class _CriterionDialogState extends State<_CriterionDialog> {
               if (soft) 'weight': _weight,
             });
           },
-          child: const Text(S.confirm),
+          child: Text(S.confirm),
         ),
       ],
     );

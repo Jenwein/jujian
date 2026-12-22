@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jujian_app/src/app.dart';
@@ -13,6 +12,7 @@ import 'package:jujian_app/src/strings/listings.dart';
 import 'package:jujian_app/src/strings/needs.dart';
 import 'package:jujian_app/src/strings/settings.dart';
 import 'package:jujian_core/jujian_core.dart';
+import 'package:material_ui/material_ui.dart';
 
 late Directory _root;
 late AppServices _services;
@@ -74,6 +74,8 @@ void main() {
   setUp(() {
     _root = Directory.systemTemp.createTempSync('jujian_app_test');
     _services = AppServices.open(_root, secrets: MemorySecretStore());
+    _services.settings.language = 'zh';
+    uiLanguage = AppLanguage.zh;
   });
 
   tearDown(() async {
@@ -211,13 +213,31 @@ void main() {
     expect(find.text(SDetail.undone), findsWidgets);
   });
 
-  testWidgets('需求页的修改历史写明改的是哪套房源', (tester) async {
+  testWidgets('修改历史面板在各页面都能打开，写明改的是哪套房源', (tester) async {
     final project = _seedProject();
     _seedListing(project, '丙', 600000);
     await _start(tester);
+    final line = find.text(SDetail.historyListings(['丙']));
     await tester.tap(find.text(S.navNeeds));
     await tester.pumpAndSettle();
-    expect(find.text(SDetail.historyListings(['丙'])), findsOneWidget);
+    expect(line, findsNothing, reason: '需求页本身不列修改历史');
+
+    await tester.tap(find.text(S.navHistory));
+    await tester.pumpAndSettle();
+    expect(line, findsOneWidget);
+    for (final page in [S.navLibrary, S.navSettings]) {
+      await tester.tap(find.text(page).first);
+      await tester.pumpAndSettle();
+      expect(line, findsOneWidget, reason: '切换到$page后面板仍然打开');
+    }
+
+    await tester.tap(find.widgetWithText(TextButton, S.undo).first);
+    await tester.pumpAndSettle();
+    expect(_services.workbench.bundles(project), isEmpty);
+
+    await tester.tap(find.byTooltip(S.close));
+    await tester.pumpAndSettle();
+    expect(line, findsNothing);
   });
 
   testWidgets('两套房源并排对比并给出结论', (tester) async {
@@ -264,5 +284,113 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(SSettings.connectNeedOn), findsOneWidget);
     expect(find.text(SSettings.exportAll), findsOneWidget);
+  });
+
+  testWidgets('新建项目时可以按拼音搜索城市，也可以直接输入', (tester) async {
+    await _start(tester);
+    Future<void> create(String name, String keyword, {String? pick}) async {
+      await tester.enterText(find.byType(EditableText).first, name);
+      await tester.enterText(find.byType(EditableText).last, keyword);
+      await tester.pumpAndSettle();
+      if (pick != null) {
+        await tester.tap(find.widgetWithText(ListTile, pick).last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(SNeeds.create));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text(SNeeds.createProject));
+    await tester.pumpAndSettle();
+    await create('一', 'hangz', pick: '杭州');
+    final first = _services.workbench.projects().single;
+    expect((first.cityName, first.cityCode), ('杭州', '330100'));
+
+    await tester.tap(find.byIcon(Icons.unfold_more));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(S.newProject).last);
+    await tester.pumpAndSettle();
+    await create('二', '某个小镇');
+    final second = _services.workbench.projects().firstWhere(
+      (p) => p.name == '二',
+    );
+    expect((second.cityName, second.cityCode), ('某个小镇', null));
+  });
+
+  testWidgets('新建房源的区县从项目所在城市里选', (tester) async {
+    _seedProject();
+    await _start(tester);
+    await tester.tap(find.text(SLib.newListing));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(SLib.manual).last);
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, SLib.communityDistrict);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '徐');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, '浦东新区'), findsNothing);
+    await tester.tap(find.widgetWithText(ListTile, '徐汇区'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, '徐汇区');
+  });
+
+  testWidgets('项目信息平时是摘要，点编辑才展开表单', (tester) async {
+    final id = _seedProject();
+    await _start(tester);
+    await tester.tap(find.text(S.navNeeds));
+    await tester.pumpAndSettle();
+    expect(find.text('12 个月'), findsOneWidget);
+    expect(find.text(SNeeds.groupBudget), findsNothing);
+
+    await tester.tap(find.text(S.edit));
+    await tester.pumpAndSettle();
+    for (final g in [
+      SNeeds.groupBasic,
+      SNeeds.groupTime,
+      SNeeds.groupBudget,
+      SNeeds.usageGroup,
+    ]) {
+      expect(find.text(g), findsOneWidget);
+    }
+    expect(find.text(SNeeds.gas).hitTestable(), findsNothing);
+    await tester.tap(find.text(SNeeds.usageGroup));
+    await tester.pumpAndSettle();
+    expect(find.text(SNeeds.gas).hitTestable(), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, SNeeds.budgetMax),
+      '7000',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(S.save));
+    await tester.pumpAndSettle();
+    expect(find.text(SNeeds.groupBudget), findsNothing);
+    expect(_services.workbench.context(id).project.budgetMax, 700000);
+    expect(_services.workbench.context(id).project.cityCode, '310000');
+  });
+
+  testWidgets('窗口宽时需求页和设置页分栏，窄时排成一列', (tester) async {
+    _seedProject();
+    await _start(tester);
+    for (final (page, a, b) in [
+      (S.navNeeds, SNeeds.projectInfo, SNeeds.residents),
+      (S.navSettings, SSettings.appearance, SSettings.mcp),
+    ]) {
+      double top(String title) => tester
+          .getTopLeft(
+            find
+                .ancestor(of: find.text(title), matching: find.byType(Card))
+                .first,
+          )
+          .dy;
+      tester.view.physicalSize = const Size(2200, 1200);
+      await tester.tap(find.text(page).first);
+      await tester.pumpAndSettle();
+      expect(top(a), top(b));
+      expect(tester.getTopRight(find.byType(Card).last).dx, greaterThan(2000));
+      tester.view.physicalSize = const Size(1100, 1200);
+      await tester.pumpAndSettle();
+      expect(top(b), greaterThan(top(a)));
+    }
   });
 }

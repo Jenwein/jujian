@@ -29,7 +29,7 @@ Future<bool?> askSameCommunity(
   context: context,
   barrierDismissible: dismissible,
   builder: (context) => AlertDialog(
-    title: const Text(SLib.communityConfirmTitle),
+    title: Text(SLib.communityConfirmTitle),
     content: Text(
       SLib.communityConfirm(
         draft.community!['name'] as String,
@@ -44,11 +44,11 @@ Future<bool?> askSameCommunity(
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context, false),
-        child: const Text(SLib.differentCommunity),
+        child: Text(SLib.differentCommunity),
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, true),
-        child: const Text(SLib.sameCommunity),
+        child: Text(SLib.sameCommunity),
       ),
     ],
   ),
@@ -82,14 +82,14 @@ Future<IngestResult?> ingestWithConfirm(
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(SLib.duplicateTitle),
+        title: Text(SLib.duplicateTitle),
         content: SizedBox(
           width: 520,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(SLib.duplicateBody),
+              Text(SLib.duplicateBody),
               const SizedBox(height: 12),
               for (final d in plan.duplicates)
                 Padding(
@@ -122,11 +122,11 @@ Future<IngestResult?> ingestWithConfirm(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(S.cancel),
+            child: Text(S.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, ''),
-            child: const Text(SLib.createAnyway),
+            child: Text(SLib.createAnyway),
           ),
         ],
       ),
@@ -166,6 +166,7 @@ Future<IngestResult?> createFromForm(
     context,
     title: SLib.formCreateTitle,
     withCommunity: true,
+    city: findCity(ref.read(projectContextProvider)?.project.cityName),
     sourceText: source?['raw_text'] as String?,
     sourceUrl: source?['url'] as String?,
   );
@@ -186,7 +187,7 @@ Future<IngestResult?> createFromPaste(
   final text = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text(SLib.pasteTitle),
+      title: Text(SLib.pasteTitle),
       content: SizedBox(
         width: 560,
         child: TextField(
@@ -194,7 +195,7 @@ Future<IngestResult?> createFromPaste(
           autofocus: true,
           minLines: 8,
           maxLines: 16,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: SLib.pasteLabel,
             alignLabelWithHint: true,
             border: OutlineInputBorder(),
@@ -204,7 +205,7 @@ Future<IngestResult?> createFromPaste(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () {
@@ -215,7 +216,7 @@ Future<IngestResult?> createFromPaste(
             }
             Navigator.pop(context, t);
           },
-          child: const Text(SLib.next),
+          child: Text(SLib.next),
         ),
       ],
     ),
@@ -235,7 +236,7 @@ Future<IngestResult?> createFromPaste(
 /// 选择标准交换格式的文件，预览后导入。
 Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
   final file = await openFile(
-    acceptedTypeGroups: const [
+    acceptedTypeGroups: [
       XTypeGroup(label: SLib.importPick, extensions: ['json', 'csv']),
     ],
   );
@@ -282,7 +283,7 @@ Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
     builder: (context) {
       final theme = Theme.of(context);
       return AlertDialog(
-        title: const Text(SLib.importTitle),
+        title: Text(SLib.importTitle),
         content: SizedBox(
           width: 640,
           height: 420,
@@ -320,11 +321,11 @@ Future<void> importExchangeFile(BuildContext context, WidgetRef ref) async {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text(S.cancel),
+            child: Text(S.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text(SLib.importDo),
+            child: Text(SLib.importDo),
           ),
         ],
       );
@@ -421,7 +422,7 @@ Future<String?> showMergeDialog(
   final choice = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text(SLib.mergeTitle),
+      title: Text(SLib.mergeTitle),
       content: SizedBox(
         width: 760,
         child: Column(
@@ -445,11 +446,11 @@ Future<String?> showMergeDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, ''),
-          child: const Text(SLib.notSame),
+          child: Text(SLib.notSame),
         ),
         FilledButton.tonal(
           onPressed: () => Navigator.pop(context, b.listing.id),

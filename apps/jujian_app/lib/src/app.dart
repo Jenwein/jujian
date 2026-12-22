@@ -1,15 +1,20 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:jujian_core/jujian_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'pages/compare.dart';
 import 'pages/detail.dart';
+import 'pages/detail_records.dart';
 import 'pages/library.dart';
 import 'pages/needs.dart';
 import 'pages/search.dart';
 import 'pages/settings.dart';
 import 'services.dart';
 import 'strings/common.dart';
+import 'theme.dart';
 
 GoRouter _buildRouter() => GoRouter(
   initialLocation: '/library',
@@ -64,28 +69,14 @@ class JujianApp extends ConsumerStatefulWidget {
 class _JujianAppState extends ConsumerState<JujianApp> {
   late final GoRouter _router = _buildRouter();
 
-  ThemeData _theme(Brightness brightness, String? fontFamily) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2F6F5E),
-      brightness: brightness,
-    );
-    return ThemeData(
-      colorScheme: scheme,
-      fontFamily: fontFamily,
-      visualDensity: VisualDensity.compact,
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: scheme.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: scheme.outlineVariant),
-        ),
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-        isDense: true,
-      ),
-    );
+  /// 换语言时让已经建好的界面全部重新取文字。
+  void _rebuildAll() {
+    void visit(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
   }
 
   @override
@@ -97,11 +88,13 @@ class _JujianAppState extends ConsumerState<JujianApp> {
   @override
   Widget build(BuildContext context) {
     final look = ref.watch(appearanceProvider);
+    final language = ref.watch(languageProvider);
+    ref.listen(languageProvider, (_, _) => _rebuildAll());
     return MaterialApp.router(
       title: S.appName,
       debugShowCheckedModeBanner: false,
-      theme: _theme(Brightness.light, look.fontFamily),
-      darkTheme: _theme(Brightness.dark, look.fontFamily),
+      theme: buildTheme(look.palette, Brightness.light, look.fontFamily),
+      darkTheme: buildTheme(look.palette, Brightness.dark, look.fontFamily),
       themeMode: switch (look.themeMode) {
         'light' => ThemeMode.light,
         'dark' => ThemeMode.dark,
@@ -118,29 +111,49 @@ class _JujianAppState extends ConsumerState<JujianApp> {
           child: child!,
         );
       },
-      locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN')],
+      locale: language == AppLanguage.zh
+          ? const Locale('zh', 'CN')
+          : const Locale('en'),
+      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: _router,
     );
   }
 }
 
-class _Shell extends ConsumerWidget {
+class _Shell extends ConsumerStatefulWidget {
   const _Shell({required this.location, required this.child});
 
   final String location;
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends ConsumerState<_Shell> {
+  static const _panelWidth = 420.0;
+
+  /// 内容区不小于这个宽度时，修改历史面板占位显示，否则盖在内容上。
+  static const _dockWidth = 1240.0;
+
+  bool _historyOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final location = widget.location;
+    final child = widget.child;
     final projects = ref.watch(projectsProvider);
     final currentId = ref.watch(currentProjectIdProvider);
     final theme = Theme.of(context);
     final inSettings = location.startsWith('/settings');
 
-    Widget item(String path, IconData icon, String label) {
-      final selected = location.startsWith(path);
+    Widget entry(
+      IconData icon,
+      String label, {
+      required bool selected,
+      required VoidCallback? onTap,
+    }) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         child: ListTile(
@@ -150,10 +163,17 @@ class _Shell extends ConsumerWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           leading: Icon(icon, size: 20),
           title: Text(label),
-          onTap: () => context.go(path),
+          onTap: onTap,
         ),
       );
     }
+
+    Widget item(String path, IconData icon, String label) => entry(
+      icon,
+      label,
+      selected: location.startsWith(path),
+      onTap: () => context.go(path),
+    );
 
     String projectLabel(String id) {
       for (final p in projects) {
@@ -238,7 +258,7 @@ class _Shell extends ConsumerWidget {
                         MenuItemButton(
                           leadingIcon: const Icon(Icons.add, size: 18),
                           onPressed: () => createProjectDialog(context, ref),
-                          child: const Text(S.newProject),
+                          child: Text(S.newProject),
                         ),
                       ],
                     ),
@@ -248,6 +268,13 @@ class _Shell extends ConsumerWidget {
                   item('/compare', Icons.compare_arrows, S.navCompare),
                   item('/search', Icons.travel_explore, S.navSearch),
                   const Spacer(),
+                  if (currentId != null)
+                    entry(
+                      Icons.history,
+                      S.navHistory,
+                      selected: _historyOpen,
+                      onTap: () => setState(() => _historyOpen = !_historyOpen),
+                    ),
                   item('/settings', Icons.settings_outlined, S.navSettings),
                   const SizedBox(height: 8),
                 ],
@@ -256,9 +283,35 @@ class _Shell extends ConsumerWidget {
           ),
           const VerticalDivider(width: 1),
           Expanded(
-            child: currentId == null && !inSettings
-                ? const WelcomePage()
-                : child,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final open = _historyOpen && currentId != null;
+                final docked = open && box.maxWidth >= _dockWidth;
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      right: docked ? _panelWidth : 0,
+                      child: currentId == null && !inSettings
+                          ? const WelcomePage()
+                          : child,
+                    ),
+                    if (open)
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: 0,
+                        width: min(_panelWidth, box.maxWidth),
+                        child: HistoryPanel(
+                          key: ValueKey(currentId),
+                          projectId: currentId,
+                          elevated: !docked,
+                          onClose: () => setState(() => _historyOpen = false),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
         ],
       ),

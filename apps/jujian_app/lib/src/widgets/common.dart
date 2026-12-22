@@ -98,9 +98,10 @@ class InfoRow extends StatelessWidget {
 
 /// 未知内容的统一样式。
 class UnknownText extends StatelessWidget {
-  const UnknownText({super.key, this.text = S.unknown});
+  const UnknownText({super.key, this.text});
 
-  final String text;
+  /// 为空时写“未知”。
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
@@ -114,19 +115,13 @@ class UnknownText extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
         ),
         child: Text(
-          text,
+          text ?? S.unknown,
           style: TextStyle(color: scheme.onTertiaryContainer, fontSize: 13),
         ),
       ),
     );
   }
 }
-
-/// 需要提醒、但不算出错的内容所用的底色和文字色。
-(Color, Color) cautionColors(ColorScheme scheme) =>
-    scheme.brightness == Brightness.dark
-    ? (const Color(0xFF5A4200), const Color(0xFFFFE08A))
-    : (const Color(0xFFFFE7A3), const Color(0xFF4A3800));
 
 /// 鼠标悬停时显示多行说明；[lines] 为空时不加说明。
 class HoverLines extends StatelessWidget {
@@ -171,7 +166,9 @@ class Tag extends StatelessWidget {
             Icon(icon, size: 13, color: fg),
             const SizedBox(width: 3),
           ],
-          Text(text, style: TextStyle(color: fg, fontSize: 12)),
+          Flexible(
+            child: Text(text, style: TextStyle(color: fg, fontSize: 12)),
+          ),
         ],
       ),
     );
@@ -187,7 +184,7 @@ class PageBody extends StatelessWidget {
     this.actions = const [],
     this.leading,
     this.pinned,
-    this.maxWidth = 980,
+    this.maxWidth = 2600,
   });
 
   final String title;
@@ -249,6 +246,48 @@ class PageBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 把区块排成几栏：宽度不小于 [breakpoint] 时按 [columns] 并排，否则依次
+/// 排成一栏。[flex] 是各栏的宽度比例。
+class SectionColumns extends StatelessWidget {
+  const SectionColumns({
+    super.key,
+    required this.columns,
+    this.flex,
+    this.breakpoint = 1000,
+  });
+
+  final List<List<Widget>> columns;
+  final List<int>? flex;
+  final double breakpoint;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (box.maxWidth < breakpoint) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final c in columns) ...c],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, c) in columns.indexed) ...[
+            if (i > 0) const SizedBox(width: 16),
+            Expanded(
+              flex: flex?[i] ?? 1,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: c,
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
 }
 
 /// 空状态的说明。
@@ -321,7 +360,7 @@ Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = S.confirm,
+  String? confirmLabel,
 }) async {
   final ok = await showDialog<bool>(
     context: context,
@@ -331,11 +370,11 @@ Future<bool> confirmDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: Text(confirmLabel),
+          child: Text(confirmLabel ?? S.confirm),
         ),
       ],
     ),
@@ -372,7 +411,7 @@ Future<String?> promptText(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () {
@@ -380,7 +419,7 @@ Future<String?> promptText(
             if (v.isEmpty && !allowEmpty) return;
             Navigator.pop(context, v);
           },
-          child: const Text(S.confirm),
+          child: Text(S.confirm),
         ),
       ],
     ),

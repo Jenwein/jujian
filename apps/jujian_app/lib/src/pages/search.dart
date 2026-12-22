@@ -13,10 +13,10 @@ class SearchPage extends StatelessWidget {
     return EmptyHint(
       icon: Icons.travel_explore,
       title: SSearch.title,
-      lines: const [SSearch.what, SSearch.how, SSearch.now],
+      lines: [SSearch.what, SSearch.how, SSearch.now],
       action: FilledButton.tonal(
         onPressed: () => context.go('/library'),
-        child: const Text(SSearch.goLibrary),
+        child: Text(SSearch.goLibrary),
       ),
     );
   }
