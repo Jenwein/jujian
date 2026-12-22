@@ -49,6 +49,9 @@ dart run tool/build_app.dart linux
 
 ## 提交
 
-- 小步提交到 `main`，提交说明用中文，写清做了什么。
+- 不直接向 `main` 提交。每项工作从最新的 `main` 切出一条分支，分支名用英文短横线写法并带类别前缀：`feature/`、`fix/`、`docs/`、`chore/`，例如 `feature/listing-images`。
+- 在分支上小步提交。提交说明和 PR 的标题、正文用英文，写清做了什么；文档、注释和界面文字仍用中文。
+- 工作完成并通过“验证”一节的检查后推送分支、开 PR，目标分支是 `main`。一个 PR 只做一件事，正文说明改了什么、怎么验证的、哪些没验证到。
+- PR 上的自动检查（`.github/workflows/build.yml`）全部通过后，由 Claude 以 squash 方式合并并删除分支；检查不通过时先修好再合并。
 - 提交作者使用仓库级配置的身份。
 - 远端使用 https 地址。
