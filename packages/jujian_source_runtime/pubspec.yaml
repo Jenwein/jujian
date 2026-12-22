@@ -1,0 +1,15 @@
+name: jujian_source_runtime
+description: 居见的数据源运行环境：说明信息解析、脚本引擎、能力提供和校验。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  jujian_core: any
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
