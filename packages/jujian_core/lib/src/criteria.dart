@@ -1,6 +1,7 @@
 /// 硬性条件和偏好：可以针对哪些字段、怎么判断。
 library;
 
+import 'language.dart';
 import 'bundle.dart';
 import 'cost.dart';
 import 'entities.dart';
@@ -14,17 +15,19 @@ enum CriterionValueKind { money, number, coded, yesNo, codedSet }
 class CriterionField {
   const CriterionField(
     this.key,
-    this.label,
+    this.zhLabel,
     this.kind, {
     this.values,
-    this.unit,
-  });
+    String? unit,
+  }) : zhUnit = unit;
 
   final String key;
-  final String label;
+  final String zhLabel;
+  String get label => term(zhLabel);
   final CriterionValueKind kind;
   final List<Coded>? values;
-  final String? unit;
+  final String? zhUnit;
+  String? get unit => unitTerm(zhUnit);
 
   /// 这个字段可以用的比较方式。
   List<CriterionOp> get ops => switch (kind) {
@@ -45,7 +48,7 @@ class CriterionField {
 
   String formatValue(Object? value) {
     if (value == null) return unknownText;
-    if (value is List) return value.map(formatValue).join('、');
+    if (value is List) return value.map(formatValue).join(tr('、', ', '));
     switch (kind) {
       case CriterionValueKind.money:
         return formatMoney((value as num).round());
@@ -131,9 +134,17 @@ CriterionField? criterionField(String key) => _fieldByKey[key];
 /// 检查一条条件的写法是否成立；有问题时返回说明，没问题返回空。
 String? validateCriterion(Criterion c) {
   final field = criterionField(c.fieldKey);
-  if (field == null) return '不支持针对字段 ${c.fieldKey} 设条件';
+  if (field == null) {
+    return tr(
+      '不支持针对字段 ${c.fieldKey} 设条件',
+      'Conditions on ${c.fieldKey} are not supported',
+    );
+  }
   if (!field.ops.contains(c.op)) {
-    return '${field.label}不能用“${c.op.label}”来比较';
+    return tr(
+      '${field.label}不能用“${c.op.label}”来比较',
+      '${field.label} cannot be compared with “${c.op.label}”',
+    );
   }
   bool okScalar(Object? v) => switch (field.kind) {
     CriterionValueKind.money || CriterionValueKind.number => v is num,
@@ -145,7 +156,12 @@ String? validateCriterion(Criterion c) {
   final ok = c.op == CriterionOp.inList
       ? v is List && v.isNotEmpty && v.every(okScalar)
       : okScalar(v);
-  return ok ? null : '${field.label}的比较值不合法：$v';
+  return ok
+      ? null
+      : tr(
+          '${field.label}的比较值不合法：$v',
+          'Invalid comparison value for ${field.label}: $v',
+        );
 }
 
 /// 一条条件的写法，例如“月均总成本 不超过 8000 元”。
@@ -163,8 +179,9 @@ enum Verdict {
   violated('不满足'),
   unknown('无法判断');
 
-  const Verdict(this.label);
-  final String label;
+  const Verdict(this.zhLabel);
+  final String zhLabel;
+  String get label => term(zhLabel);
 
   /// 按已知信息是否满足，包括还有费用未知的情况。
   bool get isSatisfied => this == satisfied || this == satisfiedSoFar;
@@ -257,7 +274,11 @@ CriterionResult evaluateCriterion(
       return CriterionResult(c, verdict, s.briefText);
     case 'commute_minutes':
       if (resident.destinations.isEmpty) {
-        return CriterionResult(c, Verdict.unknown, '还没有通勤目的地');
+        return CriterionResult(
+          c,
+          Verdict.unknown,
+          tr('还没有通勤目的地', 'No commute destinations yet'),
+        );
       }
       final parts = <String>[];
       var anyUnknown = false;
@@ -269,7 +290,7 @@ CriterionResult evaluateCriterion(
           anyUnknown = true;
           parts.add('$name $unknownText');
         } else {
-          parts.add('$name $minutes 分钟');
+          parts.add(tr('$name $minutes 分钟', '$name $minutes min'));
           if (_compare(c.op, minutes, c.value) == Verdict.violated) {
             anyViolated = true;
           }
@@ -280,7 +301,7 @@ CriterionResult evaluateCriterion(
           : anyUnknown
           ? Verdict.unknown
           : Verdict.satisfied;
-      return CriterionResult(c, verdict, parts.join('，'));
+      return CriterionResult(c, verdict, parts.join(tr('，', ', ')));
     default:
       final listing = bundle.listing.toJson();
       final lease = bundle.lease.toJson();

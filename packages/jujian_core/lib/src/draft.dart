@@ -1,6 +1,7 @@
 /// 房源草稿：各种来源的房源信息进入居见前的统一形态，以及它的规范化。
 library;
 
+import 'language.dart';
 import 'entities.dart';
 import 'enums.dart';
 import 'fields.dart';
@@ -204,12 +205,17 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
     if (value == null || (value is String && value.trim().isEmpty)) return;
     final spec = fieldSpec(key);
     if (spec == null || spec.owner != owner) {
-      warnings.add('不认识的字段 $key，已忽略');
+      warnings.add(tr('不认识的字段 $key，已忽略', 'Unknown field $key was ignored'));
       return;
     }
     final v = coerceFieldValue(spec, value);
     if (v == null) {
-      warnings.add('${spec.label}的内容“${_show(value)}”无法识别，已留空');
+      warnings.add(
+        tr(
+          '${spec.label}的内容“${_show(value)}”无法识别，已留空',
+          '“${_show(value)}” is not a valid ${spec.label}; left blank',
+        ),
+      );
       return;
     }
     (owner == EntityType.lease ? lease : listing)[key] = v;
@@ -218,7 +224,9 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
   Map<String, Object?>? object(String key, Object? value) {
     if (value == null) return null;
     if (value is Map) return value.cast<String, Object?>();
-    warnings.add('$key 应为一组字段，已忽略');
+    warnings.add(
+      tr('$key 应为一组字段，已忽略', '$key should be a group of fields; ignored'),
+    );
     return null;
   }
 
@@ -252,7 +260,12 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
             final h = lookupCoded(Heating.values, v);
             if (h != null) c[ce.key] = h.code;
           } else {
-            warnings.add('小区的字段 ${ce.key} 无法识别，已忽略');
+            warnings.add(
+              tr(
+                '小区的字段 ${ce.key} 无法识别，已忽略',
+                'Unknown community field ${ce.key} was ignored',
+              ),
+            );
           }
         }
         if (c['name'] != null) community = c;
@@ -276,7 +289,12 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
           } else if (se.key == 'raw_payload') {
             s[se.key] = v;
           } else {
-            warnings.add('来源的字段 ${se.key} 无法识别，已忽略');
+            warnings.add(
+              tr(
+                '来源的字段 ${se.key} 无法识别，已忽略',
+                'Unknown source field ${se.key} was ignored',
+              ),
+            );
           }
         }
         if (s.isNotEmpty) source = s;
@@ -286,7 +304,12 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
             ? v.split(RegExp(r'\s+'))
             : (v is List ? v : null);
         if (list == null) {
-          warnings.add('images 应为一组图片网址，已忽略');
+          warnings.add(
+            tr(
+              'images 应为一组图片网址，已忽略',
+              'images should be a list of image links; ignored',
+            ),
+          );
           break;
         }
         var dropped = 0;
@@ -299,7 +322,14 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
             images.add(url);
           }
         }
-        if (dropped > 0) warnings.add('有 $dropped 个图片网址无法识别，已忽略');
+        if (dropped > 0) {
+          warnings.add(
+            tr(
+              '有 $dropped 个图片网址无法识别，已忽略',
+              '$dropped image links could not be read and were ignored',
+            ),
+          );
+        }
       case 'lng' || 'lat':
         final d = coordinate(e.value);
         if (d != null) listing[e.key] = d;
@@ -311,9 +341,12 @@ ListingDraft normalizeDraft(Map<String, Object?> raw) {
   if (listing['title'] == null) {
     final parts = [
       if (community != null) community['name'] as String,
-      if (listing['bedrooms'] != null) '${listing['bedrooms']} 室',
+      if (listing['bedrooms'] != null)
+        tr('${listing['bedrooms']} 室', '${listing['bedrooms']} bed'),
     ];
-    listing['title'] = parts.isEmpty ? '未命名房源' : parts.join(' ');
+    listing['title'] = parts.isEmpty
+        ? tr('未命名房源', 'Untitled listing')
+        : parts.join(' ');
   }
 
   return ListingDraft(

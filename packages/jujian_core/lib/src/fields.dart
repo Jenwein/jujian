@@ -2,6 +2,7 @@
 /// 表单、对比表、未知项清单、文件导入导出和 MCP 都从这里取字段信息。
 library;
 
+import 'language.dart';
 import 'entities.dart';
 import 'enums.dart';
 import 'format.dart';
@@ -29,8 +30,9 @@ enum FieldGroup {
   fees('费用'),
   review('备注和标签');
 
-  const FieldGroup(this.label);
-  final String label;
+  const FieldGroup(this.zhLabel);
+  final String zhLabel;
+  String get label => term(zhLabel);
 }
 
 bool _always(Listing _) => true;
@@ -40,20 +42,22 @@ bool _whenShared(Listing l) => l.rentalType == RentalType.sharedRoom;
 class FieldSpec {
   const FieldSpec(
     this.key,
-    this.label,
+    this.zhLabel,
     this.kind,
     this.group, {
     this.owner = EntityType.listing,
     this.values,
-    this.unit,
-    this.question,
+    String? unit,
+    String? question,
     this.appliesTo = _always,
     this.tracked = true,
     this.display,
-  });
+  }) : zhUnit = unit,
+       zhQuestion = question;
 
   final String key;
-  final String label;
+  final String zhLabel;
+  String get label => term(zhLabel);
   final FieldKind kind;
   final FieldGroup group;
 
@@ -64,10 +68,12 @@ class FieldSpec {
   final List<Coded>? values;
 
   /// 数值的单位，例如“平方米”。
-  final String? unit;
+  String? get unit => unitTerm(zhUnit);
+  final String? zhUnit;
 
   /// 这个字段未知时该问对方的话。
-  final String? question;
+  String? get question => zhQuestion == null ? null : term(zhQuestion!);
+  final String? zhQuestion;
 
   /// 这个字段对给定房源是否有意义。
   final bool Function(Listing listing) appliesTo;
@@ -82,7 +88,8 @@ class FieldSpec {
   bool get isKey =>
       owner == EntityType.lease || _keyListingFields.contains(key);
 
-  String get defaultQuestion => question ?? '$label是什么情况？';
+  String get defaultQuestion =>
+      question ?? tr('$label是什么情况？', 'What about $label?');
 
   /// 把 JSON 里的取值写成给人看的文字；空值写成“未知”。
   String format(Object? value) {
@@ -99,25 +106,31 @@ class FieldSpec {
         return unit == null ? n : '$n $unit';
       case FieldKind.money:
         final m = formatYuan(value as int);
-        return '$m ${unit ?? '元'}';
+        return tr('$m ${unit ?? '元'}', '$m ${unit ?? 'CNY'}');
       case FieldKind.yesNo:
         return formatBool(value as bool);
       case FieldKind.coded:
         return _label(value as String);
       case FieldKind.codedSet:
         final list = (value as List).cast<String>();
-        return list.isEmpty ? '无' : list.map(_label).join('、');
+        return list.isEmpty
+            ? tr('无', 'None')
+            : list.map(_label).join(tr('、', ', '));
       case FieldKind.tags:
         final list = (value as List).cast<String>();
-        return list.isEmpty ? '无' : list.join('、');
+        return list.isEmpty ? tr('无', 'None') : list.join(tr('、', ', '));
       case FieldKind.otherItems:
         final list = (value as List).cast<Map<Object?, Object?>>();
-        if (list.isEmpty) return '无';
+        if (list.isEmpty) return tr('无', 'None');
         return [
           for (final i in list)
-            '${i['name']} ${formatYuan(i['amount'] as int)} 元'
-                '（${_cycleLabel(i['cycle'] as String)}）',
-        ].join('；');
+            tr(
+              '${i['name']} ${formatYuan(i['amount'] as int)} 元'
+                  '（${_cycleLabel(i['cycle'] as String)}）',
+              '${i['name']} ${formatYuan(i['amount'] as int)} CNY'
+                  ' (${_cycleLabel(i['cycle'] as String)})',
+            ),
+        ].join(tr('；', '; '));
     }
   }
 

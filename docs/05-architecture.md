@@ -65,6 +65,7 @@ jujian/
 - `jujian_source_runtime`、`jujian_ai` 依赖 `jujian_core`，通过接口使用存储。
 - `jujian_app` 装配全部包。
 - 界面不直接访问数据库，一律经过核心和存储提供的接口。
+- 显示文字的语言由 `jujian_core` 管理：文字在代码里同时写中文和英文，取用时按当前语言给出；MCP 固定用中文。中国大陆的城市和区县清单也内置在 `jujian_core` 里。
 
 ## 数据存放
 

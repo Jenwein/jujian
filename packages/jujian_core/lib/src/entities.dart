@@ -1,6 +1,7 @@
 /// 居见保存的全部实体。字段名与 `docs/02-data-model.md` 一致。
 library;
 
+import 'language.dart';
 import 'enums.dart';
 import 'json_reader.dart';
 
@@ -52,10 +53,11 @@ enum EntityType {
   attachment('attachment', '附件', Attachment.fromJson),
   distinctPair('distinct_pair', '不是同一套', DistinctPair.fromJson);
 
-  const EntityType(this.code, this.label, this.decode);
+  const EntityType(this.code, this.zhLabel, this.decode);
 
   final String code;
-  final String label;
+  final String zhLabel;
+  String get label => term(zhLabel);
   final Entity Function(Map<String, Object?> json) decode;
 
   static EntityType byCode(String code) =>
@@ -111,7 +113,11 @@ class Project extends Entity {
   factory Project.fromJson(Map<String, Object?> json) {
     final r = JsonReader(json);
     final months = r.intOrNull('lease_months') ?? 12;
-    if (months < 1) throw const FormatException('预期租期至少 1 个月');
+    if (months < 1) {
+      throw FormatException(
+        tr('预期租期至少 1 个月', 'The expected lease must be at least 1 month'),
+      );
+    }
     return Project(
       id: r.str('id'),
       createdAt: r.time('created_at'),
@@ -271,9 +277,13 @@ class Criterion extends Entity {
     final kind = r.coded(CriterionKind.values, 'kind');
     final weight = r.intOrNull('weight');
     if (weight != null && (weight < 1 || weight > 5)) {
-      throw const FormatException('权重应在 1 到 5 之间');
+      throw FormatException(
+        tr('权重应在 1 到 5 之间', 'The weight must be between 1 and 5'),
+      );
     }
-    if (json['value'] == null) throw const FormatException('缺少字段 value');
+    if (json['value'] == null) {
+      throw FormatException(tr('缺少字段 value', 'Missing field value'));
+    }
     return Criterion(
       id: r.str('id'),
       createdAt: r.time('created_at'),
@@ -399,7 +409,9 @@ class Community extends Entity {
 int? _rating(JsonReader r, String key) {
   final v = r.intOrNull(key);
   if (v != null && (v < 1 || v > 5)) {
-    throw FormatException('字段 $key 应在 1 到 5 之间');
+    throw FormatException(
+      tr('字段 $key 应在 1 到 5 之间', '$key must be between 1 and 5'),
+    );
   }
   return v;
 }
@@ -457,7 +469,9 @@ class Listing extends Entity {
     final reason = r.strOrNull('reject_reason');
     if (status == ListingStatus.rejected &&
         (reason == null || reason.trim().isEmpty)) {
-      throw const FormatException('淘汰时必须填写原因');
+      throw FormatException(
+        tr('淘汰时必须填写原因', 'A reason is required when rejecting a listing'),
+      );
     }
     final facilities = r.strListOrNull('facilities');
     return Listing(

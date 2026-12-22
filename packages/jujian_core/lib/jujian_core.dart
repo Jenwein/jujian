@@ -17,5 +17,8 @@ export 'src/fields.dart';
 export 'src/format.dart';
 export 'src/ids.dart';
 export 'src/json_reader.dart';
+export 'src/language.dart';
+export 'src/terms_en.dart';
 export 'src/normalize.dart';
+export 'src/regions.dart';
 export 'src/risk.dart';

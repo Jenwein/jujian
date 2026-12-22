@@ -277,7 +277,12 @@ int get schemaVersion => migrations.length;
 void migrate(Database db) {
   final current = db.select('PRAGMA user_version').first.values.first as int;
   if (current > schemaVersion) {
-    throw StateError('数据库的版本（$current）比应用支持的版本（$schemaVersion）新');
+    throw StateError(
+      tr(
+        '数据库的版本（$current）比应用支持的版本（$schemaVersion）新',
+        'The database version ($current) is newer than the app supports ($schemaVersion)',
+      ),
+    );
   }
   for (var v = current; v < schemaVersion; v++) {
     db.execute('BEGIN');

@@ -113,7 +113,14 @@ class Store {
     final args = <Object?>[];
     for (final w in where.entries) {
       final col = cols[w.key];
-      if (col == null) throw ArgumentError('${type.code} 没有列 ${w.key}');
+      if (col == null) {
+        throw ArgumentError(
+          tr(
+            '${type.code} 没有列 ${w.key}',
+            '${type.code} has no column ${w.key}',
+          ),
+        );
+      }
       final v = w.value;
       if (v == null) {
         clauses.add('${w.key} IS NULL');
@@ -266,18 +273,30 @@ class Store {
   ) {
     final current = find(type, id, includeDeleted: true);
     if (current == null) {
-      throw StoreException('找不到要修改的${type.label}：$id');
+      throw StoreException(
+        tr(
+          '找不到要修改的${type.label}：$id',
+          'Could not find the ${type.label.toLowerCase()} to change: $id',
+        ),
+      );
     }
     final before = current.toJson();
     final cols = entityColumns[type]!;
     final changed = <String, Object?>{};
     for (final p in patch.entries) {
       if (p.key != 'deleted_at' && !cols.containsKey(p.key)) {
-        throw StoreException('${type.label}没有字段 ${p.key}');
+        throw StoreException(
+          tr(
+            '${type.label}没有字段 ${p.key}',
+            '${type.label} has no field ${p.key}',
+          ),
+        );
       }
       if (type == EntityType.sourceRecord &&
           !_sourceRecordMutable.contains(p.key)) {
-        throw StoreException('来源记录写入后不能修改');
+        throw StoreException(
+          tr('来源记录写入后不能修改', 'Source records cannot be changed once saved'),
+        );
       }
       changed[p.key] = p.value;
     }
@@ -394,8 +413,16 @@ class Store {
     required String actor,
   }) {
     final target = batch(batchId);
-    if (target == null) throw StoreException('找不到批次 $batchId');
-    if (target.undoneBy != null) throw StoreException('这一批修改已经撤销过了');
+    if (target == null) {
+      throw StoreException(
+        tr('找不到批次 $batchId', 'Could not find change set $batchId'),
+      );
+    }
+    if (target.undoneBy != null) {
+      throw StoreException(
+        tr('这一批修改已经撤销过了', 'This change set has already been undone'),
+      );
+    }
     var skipped = 0;
     final (_, id) = write(actor, undoOf: batchId, (b) {
       for (final e in target.entries.reversed) {
@@ -440,12 +467,17 @@ class Store {
   void restore(Map<String, Object?> data) {
     final version = data['schema_version'];
     if (version is! int || version > schemaVersion) {
-      throw StoreException('备份来自更新版本的居见，无法导入');
+      throw StoreException(
+        tr(
+          '备份来自更新版本的居见，无法导入',
+          'The backup was made by a newer version of Jujian and cannot be imported',
+        ),
+      );
     }
     final tables = data['tables'];
     final log = data['change_log'];
     if (tables is! Map || log is! List) {
-      throw StoreException('备份文件的内容不完整');
+      throw StoreException(tr('备份文件的内容不完整', 'The backup file is incomplete'));
     }
     _db.execute('BEGIN IMMEDIATE');
     try {
@@ -492,7 +524,9 @@ class Store {
     } on Object catch (e) {
       _db.execute('ROLLBACK');
       if (e is StoreException) rethrow;
-      throw StoreException('备份文件的内容不合法：$e');
+      throw StoreException(
+        tr('备份文件的内容不合法：$e', 'The backup file is not valid: $e'),
+      );
     }
     _changes.add(null);
   }
@@ -529,7 +563,12 @@ class WriteBatch {
     Map<String, Object?> patch,
   ) {
     if (patch.containsKey('deleted_at')) {
-      throw StoreException('删除标记只能通过删除和撤销来改动');
+      throw StoreException(
+        tr(
+          '删除标记只能通过删除和撤销来改动',
+          'The deletion mark can only be changed by deleting and undoing',
+        ),
+      );
     }
     return _store._update(_batch, type, id, patch) as T;
   }

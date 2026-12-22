@@ -1,3 +1,4 @@
+import 'language.dart';
 import 'enums.dart';
 
 final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -19,11 +20,15 @@ class JsonReader {
     final v = map[key];
     if (v == null) return null;
     if (v is T) return v;
-    throw FormatException('字段 $key 的类型不对：$v');
+    throw FormatException(
+      tr('字段 $key 的类型不对：$v', 'Wrong type for field $key: $v'),
+    );
   }
 
   T _need<T>(String key, T? value) {
-    if (value == null) throw FormatException('缺少字段 $key');
+    if (value == null) {
+      throw FormatException(tr('缺少字段 $key', 'Missing field $key'));
+    }
     return value;
   }
 
@@ -35,7 +40,9 @@ class JsonReader {
     if (v == null) return null;
     if (v is int) return v;
     if (v == v.roundToDouble()) return v.toInt();
-    throw FormatException('字段 $key 应为整数：$v');
+    throw FormatException(
+      tr('字段 $key 应为整数：$v', 'Field $key should be a whole number: $v'),
+    );
   }
 
   int integer(String key) => _need(key, intOrNull(key));
@@ -48,7 +55,11 @@ class JsonReader {
     final v = _get<String>(key);
     if (v == null) return null;
     final t = DateTime.tryParse(v);
-    if (t == null) throw FormatException('字段 $key 不是合法的时间：$v');
+    if (t == null) {
+      throw FormatException(
+        tr('字段 $key 不是合法的时间：$v', 'Field $key is not a valid time: $v'),
+      );
+    }
     return t.toUtc();
   }
 
@@ -58,7 +69,11 @@ class JsonReader {
   String? dateOrNull(String key) {
     final v = _get<String>(key);
     if (v == null) return null;
-    if (!isIsoDate(v)) throw FormatException('字段 $key 不是合法的日期：$v');
+    if (!isIsoDate(v)) {
+      throw FormatException(
+        tr('字段 $key 不是合法的日期：$v', 'Field $key is not a valid date: $v'),
+      );
+    }
     return v;
   }
 
@@ -66,7 +81,12 @@ class JsonReader {
     try {
       return decodeCoded(values, _get<String>(key));
     } on FormatException {
-      throw FormatException('字段 $key 的取值不在允许范围内：${map[key]}');
+      throw FormatException(
+        tr(
+          '字段 $key 的取值不在允许范围内：${map[key]}',
+          'Field $key has a value that is not allowed: ${map[key]}',
+        ),
+      );
     }
   }
 
@@ -78,7 +98,12 @@ class JsonReader {
     if (v == null) return null;
     return [
       for (final e in v)
-        if (e is String) e else throw FormatException('字段 $key 应为文字列表'),
+        if (e is String)
+          e
+        else
+          throw FormatException(
+            tr('字段 $key 应为文字列表', 'Field $key should be a list of texts'),
+          ),
     ];
   }
 
@@ -90,7 +115,9 @@ class JsonReader {
         if (e is Map)
           e.cast<String, Object?>()
         else
-          throw FormatException('字段 $key 应为对象列表'),
+          throw FormatException(
+            tr('字段 $key 应为对象列表', 'Field $key should be a list of objects'),
+          ),
     ];
   }
 
