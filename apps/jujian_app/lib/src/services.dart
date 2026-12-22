@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:jujian_mcp/jujian_mcp.dart';
@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'fonts.dart';
 import 'image_fetch.dart';
 import 'settings.dart';
+import 'theme.dart';
 
 const _tokenKey = 'mcp_token';
 
@@ -252,6 +253,7 @@ final projectContextProvider = Provider<ProjectContext?>((ref) {
 
 /// 当前项目里全部房源的评估结果，新建的在前。
 final evaluationsProvider = Provider<List<ListingEval>>((ref) {
+  ref.watch(languageProvider);
   ref.watch(revisionProvider);
   final id = ref.watch(currentProjectIdProvider);
   return id == null ? const [] : ref.watch(workbenchProvider).evaluations(id);
@@ -260,6 +262,7 @@ final evaluationsProvider = Provider<List<ListingEval>>((ref) {
 final duplicateHintsProvider = Provider<Map<String, List<DuplicateFinding>>>((
   ref,
 ) {
+  ref.watch(languageProvider);
   ref.watch(revisionProvider);
   final id = ref.watch(currentProjectIdProvider);
   return id == null
@@ -271,6 +274,8 @@ final duplicateHintsProvider = Provider<Map<String, List<DuplicateFinding>>>((
 class Appearance {
   const Appearance({
     required this.themeMode,
+    required this.palette,
+    required this.language,
     required this.textScale,
     this.fontFamily,
     this.fontLabel,
@@ -278,6 +283,10 @@ class Appearance {
 
   /// `system`、`light` 或 `dark`。
   final String themeMode;
+  final Palette palette;
+
+  /// `system`、`zh` 或 `en`。
+  final String language;
   final double textScale;
   final String? fontFamily;
   final String? fontLabel;
@@ -291,6 +300,8 @@ class AppearanceController extends Notifier<Appearance> {
     final s = ref.watch(servicesProvider).settings;
     return Appearance(
       themeMode: s.themeMode,
+      palette: paletteOf(s.palette ?? ''),
+      language: s.language,
       textScale: s.textScale,
       fontFamily: s.fontFamily,
       fontLabel: s.fontLabel,
@@ -299,6 +310,16 @@ class AppearanceController extends Notifier<Appearance> {
 
   void setThemeMode(String mode) {
     _settings.themeMode = mode;
+    ref.invalidateSelf();
+  }
+
+  void setPalette(Palette palette) {
+    _settings.palette = palette.code;
+    ref.invalidateSelf();
+  }
+
+  void setLanguage(String language) {
+    _settings.language = language;
     ref.invalidateSelf();
   }
 
@@ -316,6 +337,28 @@ class AppearanceController extends Notifier<Appearance> {
 
 final appearanceProvider = NotifierProvider<AppearanceController, Appearance>(
   AppearanceController.new,
+);
+
+/// 界面现在用的语言。选“跟随系统”时，系统语言是中文用中文，否则用英文，
+/// 系统语言改变时跟着变。
+class UiLanguage extends Notifier<AppLanguage> with WidgetsBindingObserver {
+  @override
+  AppLanguage build() {
+    final binding = WidgetsBinding.instance..addObserver(this);
+    ref.onDispose(() => binding.removeObserver(this));
+    final chosen = ref.watch(appearanceProvider.select((a) => a.language));
+    final code = chosen == 'system'
+        ? binding.platformDispatcher.locale.languageCode
+        : chosen;
+    return uiLanguage = code == 'zh' ? AppLanguage.zh : AppLanguage.en;
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => ref.invalidateSelf();
+}
+
+final languageProvider = NotifierProvider<UiLanguage, AppLanguage>(
+  UiLanguage.new,
 );
 
 /// 系统已安装的字体，第一次用到时才去查。

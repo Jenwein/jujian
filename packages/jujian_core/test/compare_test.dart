@@ -103,8 +103,8 @@ void main() {
     expect(row('cost', '月租').differs, isTrue);
     expect(row('cost', '入住首付').differs, isFalse);
     expect(
-      const CompareRow('x', [
-        CompareCell('甲'),
+      CompareRow('x', [
+        const CompareCell('甲'),
         CompareCell.unknown(),
         CompareCell.notApplicable(),
         CompareCell('甲'),
@@ -112,8 +112,8 @@ void main() {
       isFalse,
     );
     expect(
-      const CompareRow('x', [
-        CompareCell('甲'),
+      CompareRow('x', [
+        const CompareCell('甲'),
         CompareCell.unknown(),
         CompareCell('乙'),
       ]).differs,

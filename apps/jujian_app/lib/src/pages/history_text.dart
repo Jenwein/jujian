@@ -17,7 +17,7 @@ typedef RecordLookup = Map<String, Object?>? Function(
 RecordLookup storeLookup(Store store) =>
     (type, id) => store.get<Entity>(type, id, includeDeleted: true)?.toJson();
 
-const _listingExtraLabels = {
+Map<String, String> get _listingExtraLabels => {
   'status': SDetail.status,
   'reject_reason': SDetail.rejectReason,
   'community_id': SDetail.community,
@@ -100,10 +100,10 @@ String _otherValue(
       final names = [
         for (final d in value as List) (d as Map)['name'] as String? ?? '',
       ];
-      return names.isEmpty ? SHistory.none : names.join('、');
+      return names.isEmpty ? SHistory.none : names.join(tr('、', ', '));
     case (EntityType.community, 'aliases'):
       final list = (value as List).cast<String>();
-      return list.isEmpty ? SHistory.none : list.join('、');
+      return list.isEmpty ? SHistory.none : list.join(tr('、', ', '));
   }
   return _short(value);
 }

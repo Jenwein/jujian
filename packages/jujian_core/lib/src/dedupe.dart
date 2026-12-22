@@ -1,6 +1,7 @@
 /// 判断是否同一套房源。
 library;
 
+import 'language.dart';
 import 'bundle.dart';
 import 'entities.dart';
 import 'enums.dart';
@@ -10,8 +11,9 @@ enum DuplicateTier {
   certain('确定'),
   likely('很可能');
 
-  const DuplicateTier(this.label);
-  final String label;
+  const DuplicateTier(this.zhLabel);
+  final String zhLabel;
+  String get label => term(zhLabel);
 }
 
 class DuplicateFinding {
@@ -24,7 +26,7 @@ class DuplicateFinding {
   /// 判断依据，每项一句话。
   final List<String> reasons;
 
-  String get reasonText => reasons.join('、');
+  String get reasonText => reasons.join(tr('、', ', '));
 }
 
 /// 用来判断是否同一套的信息，可以来自草稿，也可以来自已有房源。
@@ -93,7 +95,7 @@ DuplicateFinding? compareSubjects(DedupeSubject a, DedupeSubject b) {
   for (final p in a.platformIds) {
     if (b.platformIds.contains(p)) {
       return DuplicateFinding(target, DuplicateTier.certain, [
-        '${p.$1}上的房源编号相同',
+        tr('${p.$1}上的房源编号相同', 'Same listing number on ${p.$1}'),
       ]);
     }
   }
@@ -124,8 +126,8 @@ DuplicateFinding? compareSubjects(DedupeSubject a, DedupeSubject b) {
             (a.roomAreaSqm! - b.roomAreaSqm!).abs() <= 0.5);
     if (sameRoom) {
       return DuplicateFinding(target, DuplicateTier.certain, [
-        '小区、楼栋、单元、房号全部相同',
-        if (bothRooms) '出租的房间相同',
+        tr('小区、楼栋、单元、房号全部相同', 'Same community, building, unit and room number'),
+        if (bothRooms) tr('出租的房间相同', 'Same room for rent'),
       ]);
     }
   }
@@ -148,14 +150,25 @@ DuplicateFinding? compareSubjects(DedupeSubject a, DedupeSubject b) {
       ? 0.0
       : (a.monthlyRent! - b.monthlyRent!).abs() / base;
   if (areaDiff <= 2 && a.floor == b.floor && rentDiff <= 0.10) {
-    final areaLabel = bothRooms ? '房间面积' : '面积';
+    final areaLabel = bothRooms ? tr('房间面积', 'Room area') : tr('面积', 'Area');
     return DuplicateFinding(target, DuplicateTier.likely, [
-      '同小区',
+      tr('同小区', 'Same community'),
       areaDiff == 0
-          ? '$areaLabel都是 ${formatNumber(area)} 平方米'
-          : '$areaLabel相差 ${formatNumber(areaDiff)} 平方米',
-      '都在 ${a.floor} 楼',
-      rentDiff == 0 ? '月租相同' : '月租相差 ${(rentDiff * 100).round()}%',
+          ? tr(
+              '$areaLabel都是 ${formatNumber(area)} 平方米',
+              '$areaLabel both ${formatNumber(area)} m²',
+            )
+          : tr(
+              '$areaLabel相差 ${formatNumber(areaDiff)} 平方米',
+              '$areaLabel differs by ${formatNumber(areaDiff)} m²',
+            ),
+      tr('都在 ${a.floor} 楼', 'Both on floor ${a.floor}'),
+      rentDiff == 0
+          ? tr('月租相同', 'Same rent')
+          : tr(
+              '月租相差 ${(rentDiff * 100).round()}%',
+              'Rent differs by ${(rentDiff * 100).round()}%',
+            ),
     ]);
   }
   return null;

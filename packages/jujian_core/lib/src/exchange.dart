@@ -1,6 +1,8 @@
 /// 标准交换格式：JSON 和 CSV 文件的读取和生成。
 library;
 
+import 'language.dart';
+
 import 'dart:convert';
 
 import 'bundle.dart';
@@ -17,24 +19,41 @@ List<ListingDraft> parseExchangeJson(String text) {
   try {
     root = jsonDecode(text.startsWith('\uFEFF') ? text.substring(1) : text);
   } on FormatException {
-    throw const FormatException('文件不是合法的 JSON');
+    throw FormatException(tr('文件不是合法的 JSON', 'The file is not valid JSON'));
   }
   if (root is! Map || root['jujian_format'] == null) {
-    throw const FormatException('文件不是居见的标准交换格式（缺少 jujian_format）');
+    throw FormatException(
+      tr(
+        '文件不是居见的标准交换格式（缺少 jujian_format）',
+        'This is not a Jujian exchange file (jujian_format is missing)',
+      ),
+    );
   }
   if (root['jujian_format'] != exchangeFormatVersion) {
-    throw FormatException('不支持的格式版本：${root['jujian_format']}');
+    throw FormatException(
+      tr(
+        '不支持的格式版本：${root['jujian_format']}',
+        'Unsupported format version: ${root['jujian_format']}',
+      ),
+    );
   }
   final listings = root['listings'];
   if (listings is! List) {
-    throw const FormatException('文件里没有 listings 列表');
+    throw FormatException(
+      tr('文件里没有 listings 列表', 'The file has no listings array'),
+    );
   }
   return [
     for (final l in listings)
       if (l is Map)
         normalizeDraft(l.cast<String, Object?>())
       else
-        throw const FormatException('listings 里的每一项应为一组字段'),
+        throw FormatException(
+          tr(
+            'listings 里的每一项应为一组字段',
+            'Every item in listings should be a group of fields',
+          ),
+        ),
   ];
 }
 
@@ -89,7 +108,7 @@ List<List<String>> parseCsv(String text) {
 /// 租赁条款、小区和来源的字段写成 `lease.monthly_rent` 这样的形式。
 List<ListingDraft> parseExchangeCsv(String text) {
   final rows = parseCsv(text);
-  if (rows.isEmpty) throw const FormatException('文件是空的');
+  if (rows.isEmpty) throw FormatException(tr('文件是空的', 'The file is empty'));
   final header = [for (final h in rows.first) h.trim()];
   final drafts = <ListingDraft>[];
   for (final row in rows.skip(1)) {

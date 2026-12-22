@@ -38,6 +38,32 @@ void main() {
       });
     });
 
+    test('说明、返回和报错都用中文，不随界面语言变化', () {
+      List<String> read() {
+        final f = Fixture();
+        final id = f.create();
+        return [
+          for (final t in f.tools.tools) '${t.description} ${t.inputSchema}',
+          for (final t in ['check_criteria', 'list_unknowns'])
+            jsonEncode(f.call(t, {'listing_id': id}))
+                .replaceAll(RegExp('[0-9a-f-]{36}'), ''),
+          for (final p in prompts) p.build(const {}),
+          () {
+            try {
+              return '${f.call('get_listing', {'listing_id': 'x'})}';
+            } on ToolException catch (e) {
+              return e.message;
+            }
+          }(),
+        ];
+      }
+
+      final chinese = read();
+      uiLanguage = AppLanguage.en;
+      addTearDown(() => uiLanguage = AppLanguage.zh);
+      expect(read(), chinese);
+    });
+
     test('没有删除、合并、核实和读写设置的工具', () {
       for (final word in [
         'delete',

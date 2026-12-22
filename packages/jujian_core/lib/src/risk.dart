@@ -1,6 +1,8 @@
 /// 风险清单：有哪些项、各自适用于哪些房源、默认怎么问。
 library;
 
+import 'language.dart';
+
 import 'entities.dart';
 import 'enums.dart';
 
@@ -12,13 +14,20 @@ bool _brand(Listing l) => l.landlordType == LandlordType.brand;
 bool _shared(Listing l) => l.rentalType == RentalType.sharedRoom;
 
 class RiskItem {
-  const RiskItem(this.key, this.label, this.question, [this.appliesTo = _all]);
+  const RiskItem(
+    this.key,
+    this.zhLabel,
+    this.zhQuestion, [
+    this.appliesTo = _all,
+  ]);
 
   final String key;
-  final String label;
+  final String zhLabel;
+  String get label => term(zhLabel);
 
   /// 这一项还不知道时该问对方的话。
-  final String question;
+  String get question => term(zhQuestion);
+  final String zhQuestion;
   final bool Function(Listing listing) appliesTo;
 }
 

@@ -136,18 +136,26 @@ class DataDirectory {
     try {
       archive = ZipDecoder().decodeBytes(backup.readAsBytesSync());
     } on Object {
-      throw StoreException('这不是居见的备份文件');
+      throw StoreException(
+        tr('这不是居见的备份文件', 'This is not a Jujian backup file'),
+      );
     }
     final dataFile = archive.findFile(backupDataFile);
-    if (dataFile == null) throw StoreException('这不是居见的备份文件');
+    if (dataFile == null) {
+      throw StoreException(
+        tr('这不是居见的备份文件', 'This is not a Jujian backup file'),
+      );
+    }
     final Object? data;
     try {
       data = jsonDecode(utf8.decode(dataFile.readBytes()!));
     } on Object {
-      throw StoreException('备份文件的内容无法读取');
+      throw StoreException(
+        tr('备份文件的内容无法读取', 'The backup file could not be read'),
+      );
     }
     if (data is! Map || data['jujian_backup'] != backupFormatVersion) {
-      throw StoreException('不支持的备份格式');
+      throw StoreException(tr('不支持的备份格式', 'Unsupported backup format'));
     }
     store.restore(data.cast<String, Object?>());
     final base = p.canonicalize(root.path);

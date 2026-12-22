@@ -305,7 +305,8 @@ class JujianTools {
 
   final Workbench wb;
 
-  late final List<ToolDef> tools = _build();
+  /// 工具说明和返回一律用中文，不随界面语言变化。
+  late final List<ToolDef> tools = withLanguage(AppLanguage.zh, _build);
 
   ToolDef? find(String name) {
     for (final t in tools) {
@@ -319,7 +320,10 @@ class JujianTools {
     final tool = find(name);
     if (tool == null) throw ToolException('没有名为 $name 的工具');
     try {
-      return tool.run(args, Actor.ai(client));
+      return withLanguage(
+        AppLanguage.zh,
+        () => tool.run(args, Actor.ai(client)),
+      );
     } on StoreException catch (e) {
       throw ToolException(e.message);
     } on FormatException catch (e) {

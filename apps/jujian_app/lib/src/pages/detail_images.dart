@@ -318,15 +318,15 @@ class ImagesSection extends ConsumerWidget {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.content_paste, size: 16),
-          label: const Text(SImages.paste),
+          label: Text(SImages.paste),
           onPressed: () => pasteImage(context, ref, listingId),
         ),
         TextButton.icon(
           icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
-          label: const Text(SImages.add),
+          label: Text(SImages.add),
           onPressed: () async {
             final files = await openFiles(
-              acceptedTypeGroups: const [
+              acceptedTypeGroups: [
                 XTypeGroup(
                   label: SImages.pickLabel,
                   extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'],
@@ -387,7 +387,7 @@ class ImagesSection extends ConsumerWidget {
                                 ),
                                 TextButton(
                                   onPressed: retry,
-                                  child: const Text(SImages.retry),
+                                  child: Text(SImages.retry),
                                 ),
                               ],
                             ),
@@ -575,7 +575,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(SImages.notSavedHint),
+                    Text(SImages.notSavedHint),
                     TextButton(
                       onPressed: () async {
                         final n = await services.images.saveMissing(
@@ -585,7 +585,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
                           showMessage(context, SImages.retried(n));
                         }
                       },
-                      child: const Text(SImages.retry),
+                      child: Text(SImages.retry),
                     ),
                   ],
                 ),
@@ -605,7 +605,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
                 isDense: true,
                 value: a.room?.code,
                 items: [
-                  const DropdownMenuItem(child: Text(SImages.roomNone)),
+                  DropdownMenuItem(child: Text(SImages.roomNone)),
                   for (final r in ImageRoom.values)
                     DropdownMenuItem(value: r.code, child: Text(r.label)),
                 ],
@@ -636,7 +636,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
                         () => wb.updateImage(a.id, {'caption': text}),
                       );
                     },
-                    child: const Text(SImages.captionEdit),
+                    child: Text(SImages.captionEdit),
                   ),
                 ],
               ),
@@ -650,7 +650,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
                       ? a.ownerId
                       : null,
                   items: [
-                    const DropdownMenuItem(child: Text(SImages.viewingNone)),
+                    DropdownMenuItem(child: Text(SImages.viewingNone)),
                     for (final v in bundle.viewings)
                       DropdownMenuItem(
                         value: v.id,
@@ -680,12 +680,12 @@ class _ViewerState extends ConsumerState<_Viewer> {
             if (file != null)
               TextButton.icon(
                 icon: const Icon(Icons.open_in_new, size: 18),
-                label: const Text(SImages.openFile),
+                label: Text(SImages.openFile),
                 onPressed: () => launchUrl(Uri.file(file.path)),
               ),
             TextButton.icon(
               icon: const Icon(Icons.delete_outline, size: 18),
-              label: const Text(S.delete),
+              label: Text(S.delete),
               onPressed: () async {
                 if (await confirmDialog(
                       context,
@@ -773,7 +773,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
                                     ),
                                   ),
                                 )
-                              : const Center(
+                              : Center(
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [

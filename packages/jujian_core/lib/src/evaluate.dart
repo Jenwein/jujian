@@ -1,6 +1,7 @@
 /// 对一套房源的整体评估：费用、条件、未知项、说法不一致的字段。
 library;
 
+import 'language.dart';
 import 'bundle.dart';
 import 'claims.dart';
 import 'cost.dart';
@@ -14,7 +15,7 @@ enum UnknownKind { field, risk, commute }
 
 /// 一处还不知道的信息。
 class UnknownItem {
-  const UnknownItem(this.kind, this.key, this.label, [this.question]);
+  UnknownItem(this.kind, this.key, this.label, [this.question]);
 
   final UnknownKind kind;
   final String key;
@@ -105,7 +106,12 @@ List<UnknownItem> listUnknowns(ListingBundle bundle, ProjectContext ctx) {
   }
   if (bundle.listing.communityId == null) {
     out.add(
-      const UnknownItem(UnknownKind.field, 'community_id', '小区', '是哪个小区？'),
+      UnknownItem(
+        UnknownKind.field,
+        'community_id',
+        tr('小区', 'Community'),
+        tr('是哪个小区？', 'Which community is it in?'),
+      ),
     );
   }
   for (final (item, state, _) in riskStates(bundle)) {
@@ -122,7 +128,10 @@ List<UnknownItem> listUnknowns(ListingBundle bundle, ProjectContext ctx) {
           UnknownItem(
             UnknownKind.commute,
             '${r.id}:$i',
-            '${r.name}到${r.destinations[i].name}的通勤时长',
+            tr(
+              '${r.name}到${r.destinations[i].name}的通勤时长',
+              'Commute time from here to ${r.destinations[i].name} for ${r.name}',
+            ),
           ),
         );
       }

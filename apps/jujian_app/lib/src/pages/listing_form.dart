@@ -5,6 +5,7 @@ import '../strings/common.dart';
 import '../strings/listings.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
+import '../widgets/region_input.dart';
 
 const _roomKeys = {'room_area_sqm', 'private_bathroom', 'private_balcony'};
 const _sharedKeys = {
@@ -90,7 +91,7 @@ bool _sameValue(Object? a, Object? b) {
 
 /// 打开房源表单。[groups] 限定显示哪些分组；[initial] 是现有取值；
 /// [sourceText] 和 [sourceUrl] 显示在表单旁边供对照；[contacts] 不为空时
-/// 可以选择信息出自谁。
+/// 可以选择信息出自谁；[city] 决定区县清单。
 Future<ListingFormResult?> showListingForm(
   BuildContext context, {
   required String title,
@@ -101,6 +102,7 @@ Future<ListingFormResult?> showListingForm(
   List<Contact> contacts = const [],
   String? sourceText,
   String? sourceUrl,
+  City? city,
 }) => showDialog<ListingFormResult>(
   context: context,
   barrierDismissible: false,
@@ -113,6 +115,7 @@ Future<ListingFormResult?> showListingForm(
     contacts: contacts,
     sourceText: sourceText,
     sourceUrl: sourceUrl,
+    city: city,
   ),
 );
 
@@ -126,6 +129,7 @@ class _ListingForm extends StatefulWidget {
     required this.contacts,
     this.sourceText,
     this.sourceUrl,
+    this.city,
   });
 
   final String title;
@@ -136,6 +140,7 @@ class _ListingForm extends StatefulWidget {
   final List<Contact> contacts;
   final String? sourceText;
   final String? sourceUrl;
+  final City? city;
 
   @override
   State<_ListingForm> createState() => _ListingFormState();
@@ -261,7 +266,16 @@ class _ListingFormState extends State<_ListingForm> {
               title: SLib.community,
               children: [
                 _communityText('name', SLib.communityName),
-                _communityText('district_name', SLib.communityDistrict),
+                DistrictInput(
+                  width: 244,
+                  label: SLib.communityDistrict,
+                  value: _community['district_name'] as String?,
+                  city: widget.city,
+                  onChanged: (v) {
+                    _community['district_name'] = v;
+                    _touched.add('community.district_name');
+                  },
+                ),
                 if (_communityVisible('business_area'))
                   _communityText('business_area', SLib.communityArea),
                 if (_communityVisible('address'))
@@ -286,14 +300,17 @@ class _ListingFormState extends State<_ListingForm> {
                       isDense: true,
                       isExpanded: true,
                       items: [
-                        const DropdownMenuItem(child: Text(SLib.claimSelf)),
+                        DropdownMenuItem(child: Text(SLib.claimSelf)),
                         for (final c in widget.contacts)
                           DropdownMenuItem(
                             value: c.id,
                             child: Text(
                               c.role == null
                                   ? c.name
-                                  : '${c.name}（${c.role!.label}）',
+                                  : tr(
+                                      '${c.name}（${c.role!.label}）',
+                                      '${c.name} (${c.role!.label})',
+                                    ),
                             ),
                           ),
                       ],
@@ -308,7 +325,7 @@ class _ListingFormState extends State<_ListingForm> {
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(SLib.claimVerified),
+                  title: Text(SLib.claimVerified),
                   value: _verified,
                   onChanged: (v) => setState(() => _verified = v ?? false),
                 ),
@@ -356,10 +373,10 @@ class _ListingFormState extends State<_ListingForm> {
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text(S.cancel),
+                    child: Text(S.cancel),
                   ),
                   const SizedBox(width: 8),
-                  FilledButton(onPressed: _submit, child: const Text(S.save)),
+                  FilledButton(onPressed: _submit, child: Text(S.save)),
                 ],
               ),
             ),

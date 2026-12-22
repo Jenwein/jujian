@@ -33,7 +33,7 @@
 | 字段 | 中文名 | 说明 |
 |---|---|---|
 | `name` | 名称 | |
-| `city_code` / `city_name` | 城市 | |
+| `city_code` / `city_name` | 城市 | 从内置清单里选的城市记六位行政区划代码；清单里没有的只记名称 |
 | `move_in_earliest` / `move_in_latest` | 入住时间范围 | 日期 |
 | `budget_max` | 预算上限 | 按月均总成本计 |
 | `lease_months` | 预期租期 | 月数，默认 12；费用摊销用 |

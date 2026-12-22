@@ -78,7 +78,8 @@ class Workbench {
   Project? project(String id) => store.get<Project>(EntityType.project, id);
 
   Project _needProject(String id) =>
-      project(id) ?? (throw StoreException('找不到找房项目：$id'));
+      project(id) ??
+      (throw StoreException(tr('找不到找房项目：$id', 'Could not find project $id')));
 
   (Project, String) createProject(
     Map<String, Object?> fields, {
@@ -123,7 +124,7 @@ class Workbench {
 
   Resident _needResident(String id) =>
       store.get<Resident>(EntityType.resident, id) ??
-      (throw StoreException('找不到居住者：$id'));
+      (throw StoreException(tr('找不到居住者：$id', 'Could not find resident $id')));
 
   /// 新建或修改居住者。[fields] 可含 `name` 和 `destinations`。
   (Resident, String) upsertResident(
@@ -135,7 +136,9 @@ class Workbench {
     _needProject(projectId);
     if (residentId != null &&
         _needResident(residentId).projectId != projectId) {
-      throw StoreException('这位居住者不属于这个项目');
+      throw StoreException(
+        tr('这位居住者不属于这个项目', 'This resident does not belong to this project'),
+      );
     }
     return store.write(
       actor,
@@ -223,7 +226,7 @@ class Workbench {
 
   Listing _needListing(String id) =>
       store.get<Listing>(EntityType.listing, id) ??
-      (throw StoreException('找不到房源：$id'));
+      (throw StoreException(tr('找不到房源：$id', 'Could not find listing $id')));
 
   Lease _leaseOf(String listingId) => store
       .query<Lease>(EntityType.lease, where: {'listing_id': listingId})
@@ -469,7 +472,12 @@ class Workbench {
         reason = certain?.reasonText;
       }
       if (target != null && _needListing(target).projectId != projectId) {
-        throw StoreException('要并入的房源不属于这个项目');
+        throw StoreException(
+          tr(
+            '要并入的房源不属于这个项目',
+            'The listing to merge into does not belong to this project',
+          ),
+        );
       }
 
       final keyPatch = <String, Object?>{
@@ -664,7 +672,9 @@ class Workbench {
     for (final e in patch.entries) {
       final spec = fieldSpec(e.key);
       if (spec == null && !_extraListingKeys.contains(e.key)) {
-        throw StoreException('房源没有可修改的字段 ${e.key}');
+        throw StoreException(
+          tr('房源没有可修改的字段 ${e.key}', 'Listings have no editable field ${e.key}'),
+        );
       }
       (spec != null && spec.isKey ? key : plain)[e.key] = e.value;
     }
@@ -679,7 +689,9 @@ class Workbench {
 
   FieldClaim _needClaim(String id) =>
       store.get<FieldClaim>(EntityType.fieldClaim, id) ??
-      (throw StoreException('找不到这条字段出处：$id'));
+      (throw StoreException(
+        tr('找不到这条字段出处：$id', 'Could not find field source $id'),
+      ));
 
   /// 设置一条说法是否经本人核实。只供应用界面调用。
   String setClaimVerified(String claimId, bool verified) {
@@ -711,7 +723,9 @@ class Workbench {
     _needListing(listingId);
     final reason = cleanText(rejectReason, maxLength: 500);
     if (status == ListingStatus.rejected && reason == null) {
-      throw StoreException('淘汰时必须填写原因');
+      throw StoreException(
+        tr('淘汰时必须填写原因', 'A reason is required when rejecting a listing'),
+      );
     }
     return store
         .write(
@@ -748,7 +762,7 @@ class Workbench {
   String addNote(String listingId, String text, {String actor = Actor.user}) {
     final l = _needListing(listingId);
     final t = cleanText(text, maxLength: 2000);
-    if (t == null) throw StoreException('备注内容是空的');
+    if (t == null) throw StoreException(tr('备注内容是空的', 'The note is empty'));
     final notes = l.notes == null || l.notes!.isEmpty ? t : '${l.notes}\n$t';
     return store
         .write(
@@ -768,7 +782,9 @@ class Workbench {
     _needListing(listingId);
     if (communityId != null &&
         store.get<Community>(EntityType.community, communityId) == null) {
-      throw StoreException('找不到小区：$communityId');
+      throw StoreException(
+        tr('找不到小区：$communityId', 'Could not find community $communityId'),
+      );
     }
     return store
         .write(
@@ -800,9 +816,18 @@ class Workbench {
   }) {
     final listing = _needListing(listingId);
     final item = riskItem(itemKey);
-    if (item == null) throw StoreException('风险清单里没有 $itemKey 这一项');
+    if (item == null) {
+      throw StoreException(
+        tr('风险清单里没有 $itemKey 这一项', 'The risk checklist has no item $itemKey'),
+      );
+    }
     if (!item.appliesTo(listing)) {
-      throw StoreException('“${item.label}”不适用于这套房源');
+      throw StoreException(
+        tr(
+          '“${item.label}”不适用于这套房源',
+          '“${item.label}” does not apply to this listing',
+        ),
+      );
     }
     return store.write(actor, (b) {
       final existing = store.query<RiskCheck>(
@@ -907,13 +932,25 @@ class Workbench {
     final listing = _needListing(listingId);
     final resident = _needResident(residentId);
     if (resident.projectId != listing.projectId) {
-      throw StoreException('这位居住者不属于房源所在的项目');
+      throw StoreException(
+        tr(
+          '这位居住者不属于房源所在的项目',
+          'This resident does not belong to the listing’s project',
+        ),
+      );
     }
     if (destinationIndex < 0 ||
         destinationIndex >= resident.destinations.length) {
-      throw StoreException('这位居住者没有第 ${destinationIndex + 1} 个通勤目的地');
+      throw StoreException(
+        tr(
+          '这位居住者没有第 ${destinationIndex + 1} 个通勤目的地',
+          'This resident has no commute destination number ${destinationIndex + 1}',
+        ),
+      );
     }
-    if (minutes != null && minutes < 0) throw StoreException('通勤时长不能是负数');
+    if (minutes != null && minutes < 0) {
+      throw StoreException(tr('通勤时长不能是负数', 'Commute time cannot be negative'));
+    }
     return store.write(actor, (b) {
       final existing = store.query<CommuteResult>(
         EntityType.commuteResult,
@@ -985,14 +1022,21 @@ class Workbench {
 
   Attachment _needAttachment(String id) =>
       store.get<Attachment>(EntityType.attachment, id) ??
-      (throw StoreException('找不到这个附件：$id'));
+      (throw StoreException(
+        tr('找不到这个附件：$id', 'Could not find attachment $id'),
+      ));
 
   /// 附件属于哪套房源。
   String _listingOfAttachment(Attachment a) {
     if (a.ownerEntity == EntityType.listing.code) return a.ownerId;
     final owner = store.find(EntityType.byCode(a.ownerEntity), a.ownerId);
     return owner?.toJson()['listing_id'] as String? ??
-        (throw StoreException('这个附件所属的记录已经不在了'));
+        (throw StoreException(
+          tr(
+            '这个附件所属的记录已经不在了',
+            'The record this attachment belongs to no longer exists',
+          ),
+        ));
   }
 
   /// 修改一张图片的说明（`caption`）和房间（`room`）。
@@ -1010,11 +1054,13 @@ class Workbench {
         case 'room':
           final code = e.value as String?;
           if (code != null && !ImageRoom.values.any((r) => r.code == code)) {
-            throw StoreException('不认识的房间：$code');
+            throw StoreException(tr('不认识的房间：$code', 'Unknown room: $code'));
           }
           fields['room'] = code;
         default:
-          throw StoreException('图片没有可修改的字段 ${e.key}');
+          throw StoreException(
+            tr('图片没有可修改的字段 ${e.key}', 'Images have no editable field ${e.key}'),
+          );
       }
     }
     return store
@@ -1030,13 +1076,20 @@ class Workbench {
   String setImageViewing(String attachmentId, String? viewingId) {
     final a = _needAttachment(attachmentId);
     if (a.ownerEntity == EntityType.sourceRecord.code) {
-      throw StoreException('来源记录里的图片不能关联到看房记录');
+      throw StoreException(
+        tr(
+          '来源记录里的图片不能关联到看房记录',
+          'Images from a source record cannot be linked to a viewing',
+        ),
+      );
     }
     final listingId = _listingOfAttachment(a);
     if (viewingId != null) {
       final v = store.get<Viewing>(EntityType.viewing, viewingId);
       if (v == null || v.listingId != listingId) {
-        throw StoreException('找不到这套房源的这次看房记录');
+        throw StoreException(
+          tr('找不到这套房源的这次看房记录', 'Could not find this viewing for the listing'),
+        );
       }
     }
     return store
@@ -1055,7 +1108,11 @@ class Workbench {
   /// 把一张图片设为所属房源的封面；[cover] 为假时取消。
   String setCover(String attachmentId, {bool cover = true}) {
     final a = _needAttachment(attachmentId);
-    if (!a.isImage) throw StoreException('只有图片可以设为封面');
+    if (!a.isImage) {
+      throw StoreException(
+        tr('只有图片可以设为封面', 'Only images can be set as the cover'),
+      );
+    }
     final listingId = _listingOfAttachment(a);
     return store.write(Actor.user, (b) {
       for (final other in bundle(listingId)!.attachments) {
@@ -1117,11 +1174,17 @@ class Workbench {
     String dropId, {
     String actor = Actor.user,
   }) {
-    if (keepId == dropId) throw StoreException('不能把房源并入它自己');
+    if (keepId == dropId) {
+      throw StoreException(
+        tr('不能把房源并入它自己', 'A listing cannot be merged into itself'),
+      );
+    }
     final keep = _needListing(keepId);
     final drop = _needListing(dropId);
     if (keep.projectId != drop.projectId) {
-      throw StoreException('两套房源不在同一个项目里');
+      throw StoreException(
+        tr('两套房源不在同一个项目里', 'The two listings are not in the same project'),
+      );
     }
     return store.write(actor, (b) {
       void move(EntityType t) {

@@ -14,6 +14,7 @@ import '../fonts.dart';
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/settings.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
 
@@ -22,9 +23,16 @@ class SettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return const PageBody(
+    return PageBody(
       title: S.navSettings,
-      children: [_AppearanceSection(), _McpSection(), _DataSection()],
+      children: const [
+        SectionColumns(
+          columns: [
+            [_AppearanceSection(), _DataSection()],
+            [_McpSection()],
+          ],
+        ),
+      ],
     );
   }
 }
@@ -64,21 +72,88 @@ class _AppearanceSection extends ConsumerWidget {
         children: [
           row(
             SSettings.theme,
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: 'system',
+                      icon: const Icon(
+                        Icons.brightness_auto_outlined,
+                        size: 18,
+                      ),
+                      label: Text(SSettings.themeSystem),
+                    ),
+                    ButtonSegment(
+                      value: 'light',
+                      icon: const Icon(Icons.light_mode_outlined, size: 18),
+                      label: Text(SSettings.themeLight),
+                    ),
+                    ButtonSegment(
+                      value: 'dark',
+                      icon: const Icon(Icons.dark_mode_outlined, size: 18),
+                      label: Text(SSettings.themeDark),
+                    ),
+                  ],
+                  selected: {look.themeMode},
+                  onSelectionChanged: (s) => control.setThemeMode(s.first),
+                ),
+
+                if (look.themeMode == 'system')
+                  Text(
+                    SSettings.themeNow(
+                      dark:
+                          MediaQuery.platformBrightnessOf(context) ==
+                          Brightness.dark,
+                    ),
+                    style: theme.textTheme.bodySmall,
+                  ),
+              ],
+            ),
+          ),
+          row(
+            SSettings.palette,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final p in palettes)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    avatar: CircleAvatar(
+                      backgroundColor: schemeOf(p, theme.brightness).primary,
+                    ),
+                    label: Text(SSettings.paletteName(p.code)),
+                    selected: look.palette == p,
+                    onSelected: (_) => control.setPalette(p),
+                  ),
+              ],
+            ),
+          ),
+          row(
+            SSettings.language,
             SegmentedButton<String>(
               showSelectedIcon: false,
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: 'system',
                   label: Text(SSettings.themeSystem),
                 ),
-                ButtonSegment(
-                  value: 'light',
-                  label: Text(SSettings.themeLight),
+                const ButtonSegment(
+                  value: 'zh',
+                  label: Text(SSettings.languageZh),
                 ),
-                ButtonSegment(value: 'dark', label: Text(SSettings.themeDark)),
+                const ButtonSegment(
+                  value: 'en',
+                  label: Text(SSettings.languageEn),
+                ),
               ],
-              selected: {look.themeMode},
-              onSelectionChanged: (s) => control.setThemeMode(s.first),
+              selected: {look.language},
+              onSelectionChanged: (s) => control.setLanguage(s.first),
             ),
           ),
           row(
@@ -94,7 +169,7 @@ class _AppearanceSection extends ConsumerWidget {
                 const SizedBox(width: 12),
                 OutlinedButton(
                   onPressed: () => _pickFont(context, ref),
-                  child: const Text(SSettings.fontPick),
+                  child: Text(SSettings.fontPick),
                 ),
               ],
             ),
@@ -158,11 +233,11 @@ Future<void> _pickFont(BuildContext context, WidgetRef ref) {
           );
 
           final Widget body = fonts.when(
-            loading: () => const Padding(
+            loading: () => Padding(
               padding: EdgeInsets.all(24),
               child: Text(SSettings.fontLoading),
             ),
-            error: (_, _) => const Text(SSettings.fontNone),
+            error: (_, _) => Text(SSettings.fontNone),
             data: (all) {
               final k = keyword.toLowerCase();
               final shown = [
@@ -198,7 +273,7 @@ Future<void> _pickFont(BuildContext context, WidgetRef ref) {
           );
 
           return AlertDialog(
-            title: const Text(SSettings.fontPick),
+            title: Text(SSettings.fontPick),
             content: SizedBox(
               width: 460,
               height: 480,
@@ -206,7 +281,7 @@ Future<void> _pickFont(BuildContext context, WidgetRef ref) {
                 children: [
                   TextField(
                     autofocus: true,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       prefixIcon: Icon(Icons.search, size: 18),
                       hintText: SSettings.fontSearch,
                     ),
@@ -220,7 +295,7 @@ Future<void> _pickFont(BuildContext context, WidgetRef ref) {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text(S.close),
+                child: Text(S.close),
               ),
             ],
           );
@@ -289,7 +364,7 @@ class _McpSectionState extends ConsumerState<_McpSection> {
         children: [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text(SSettings.mcpEnable),
+            title: Text(SSettings.mcpEnable),
             subtitle: Text(
               state.noSecretStore
                   ? SSettings.mcpNoSecretStore
@@ -326,7 +401,7 @@ class _McpSectionState extends ConsumerState<_McpSection> {
                 onPressed: _port != null && _port != state.port
                     ? () => mcp.setPort(_port!)
                     : null,
-                child: const Text(SSettings.apply),
+                child: Text(SSettings.apply),
               ),
             ],
           ),
@@ -350,7 +425,7 @@ class _McpSectionState extends ConsumerState<_McpSection> {
                   ),
                   TextButton(
                     onPressed: () => copyText(context, token),
-                    child: const Text(S.copy),
+                    child: Text(S.copy),
                   ),
                 ],
                 TextButton(
@@ -364,7 +439,7 @@ class _McpSectionState extends ConsumerState<_McpSection> {
                       await mcp.resetToken();
                     }
                   },
-                  child: const Text(SSettings.tokenReset),
+                  child: Text(SSettings.tokenReset),
                 ),
               ],
             ),
@@ -373,15 +448,15 @@ class _McpSectionState extends ConsumerState<_McpSection> {
           Text(SSettings.connect, style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           if (!state.enabled || token == null)
-            const Text(SSettings.connectNeedOn)
+            Text(SSettings.connectNeedOn)
           else ...[
-            const Text(SSettings.connectHttp),
+            Text(SSettings.connectHttp),
             code(
               '$endpoint\n'
               '${SSettings.authHeader(_showToken ? token : '<${SSettings.token}>')}',
             ),
             const SizedBox(height: 6),
-            const Text(SSettings.connectStdio),
+            Text(SSettings.connectStdio),
             code(
               _showToken
                   ? stdioConfig
@@ -391,7 +466,7 @@ class _McpSectionState extends ConsumerState<_McpSection> {
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.copy, size: 16),
-                label: const Text(SSettings.copyConfig),
+                label: Text(SSettings.copyConfig),
                 onPressed: () => copyText(context, stdioConfig),
               ),
             ),
@@ -435,7 +510,7 @@ class _DataSection extends ConsumerWidget {
     Future<void> exportAll() async {
       final target = await getSaveLocation(
         suggestedName: '${SSettings.backupName}-${_stamp(DateTime.now())}.zip',
-        acceptedTypeGroups: const [
+        acceptedTypeGroups: [
           XTypeGroup(label: SSettings.backupType, extensions: ['zip']),
         ],
       );
@@ -450,7 +525,7 @@ class _DataSection extends ConsumerWidget {
 
     Future<void> importBackup() async {
       final file = await openFile(
-        acceptedTypeGroups: const [
+        acceptedTypeGroups: [
           XTypeGroup(label: SSettings.backupType, extensions: ['zip']),
         ],
       );
@@ -523,11 +598,11 @@ class _DataSection extends ConsumerWidget {
               children: [
                 TextButton(
                   onPressed: () => copyText(context, root),
-                  child: const Text(S.copy),
+                  child: Text(S.copy),
                 ),
                 TextButton(
                   onPressed: () => launchUrl(Uri.directory(root)),
-                  child: const Text(SSettings.openDir),
+                  child: Text(SSettings.openDir),
                 ),
               ],
             ),
@@ -536,26 +611,32 @@ class _DataSection extends ConsumerWidget {
           action(SSettings.exportAllHint, [
             OutlinedButton(
               onPressed: exportAll,
-              child: const Text(SSettings.exportAll),
+              child: Text(SSettings.exportAll),
             ),
           ]),
           action(SSettings.importHint, [
             OutlinedButton(
               onPressed: importBackup,
-              child: const Text(SSettings.importBackup),
+              child: Text(SSettings.importBackup),
             ),
           ]),
-          action('${SSettings.exchange}：${SSettings.exchangeHint}', [
-            OutlinedButton(
-              onPressed: () => exportListings(false),
-              child: const Text(SSettings.exportJson),
+          action(
+            tr(
+              '${SSettings.exchange}：${SSettings.exchangeHint}',
+              '${SSettings.exchange}: ${SSettings.exchangeHint}',
             ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: () => exportListings(true),
-              child: const Text(SSettings.exportCsv),
-            ),
-          ]),
+            [
+              OutlinedButton(
+                onPressed: () => exportListings(false),
+                child: Text(SSettings.exportJson),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => exportListings(true),
+                child: Text(SSettings.exportCsv),
+              ),
+            ],
+          ),
         ],
       ),
     );

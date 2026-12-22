@@ -162,6 +162,24 @@ class AppSettings {
     _save();
   }
 
+  /// 配色的代号；为空时用默认的一套。
+  String? get palette => _values['palette'] as String?;
+  set palette(String? value) {
+    _values['palette'] = value;
+    _save();
+  }
+
+  /// 界面语言：`system` 跟随系统、`zh` 简体中文、`en` 英文。
+  String get language => switch (_values['language']) {
+    'zh' => 'zh',
+    'en' => 'en',
+    _ => 'system',
+  };
+  set language(String value) {
+    _values['language'] = value;
+    _save();
+  }
+
   /// 界面字体；为空时跟随系统。
   String? get fontFamily => _values['font_family'] as String?;
 

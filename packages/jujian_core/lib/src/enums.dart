@@ -1,9 +1,13 @@
 /// 数据模型里各个取值集合的定义：代码里的写法和对应的中文名。
 library;
 
-/// 有固定取值的字段。[code] 是保存和交换时用的写法，[label] 是中文名。
+import 'language.dart';
+
+/// 有固定取值的字段。[code] 是保存和交换时用的写法，[zhLabel] 是中文名，
+/// [label] 是按当前语言写的显示名。
 abstract interface class Coded {
   String get code;
+  String get zhLabel;
   String get label;
 }
 
@@ -13,14 +17,14 @@ T? decodeCoded<T extends Coded>(List<T> values, Object? code) {
   for (final v in values) {
     if (v.code == code) return v;
   }
-  throw FormatException('未知的取值：$code');
+  throw FormatException(tr('未知的取值：$code', 'Unknown value: $code'));
 }
 
-/// 按 [code] 或中文名找到取值，找不到时返回空。
+/// 按 [code]、中文名或显示名找到取值，找不到时返回空。
 T? lookupCoded<T extends Coded>(List<T> values, String text) {
   final t = text.trim();
   for (final v in values) {
-    if (v.code == t || v.label == t) return v;
+    if (v.code == t || v.zhLabel == t || v.label == t) return v;
   }
   return null;
 }
@@ -29,11 +33,13 @@ enum ProjectStatus implements Coded {
   active('active', '进行中'),
   closed('closed', '已结束');
 
-  const ProjectStatus(this.code, this.label);
+  const ProjectStatus(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum CommuteMode implements Coded {
@@ -42,22 +48,26 @@ enum CommuteMode implements Coded {
   cycling('cycling', '骑行'),
   walking('walking', '步行');
 
-  const CommuteMode(this.code, this.label);
+  const CommuteMode(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum CriterionKind implements Coded {
   hard('hard', '硬性条件'),
   soft('soft', '偏好');
 
-  const CriterionKind(this.code, this.label);
+  const CriterionKind(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum CriterionOp implements Coded {
@@ -68,11 +78,13 @@ enum CriterionOp implements Coded {
   inList('in', '属于'),
   contains('contains', '包含');
 
-  const CriterionOp(this.code, this.label);
+  const CriterionOp(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum Heating implements Coded {
@@ -80,11 +92,13 @@ enum Heating implements Coded {
   self('self', '自采暖'),
   none('none', '无供暖');
 
-  const Heating(this.code, this.label);
+  const Heating(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum RentalType implements Coded {
@@ -92,11 +106,13 @@ enum RentalType implements Coded {
   sharedRoom('shared_room', '合租单间'),
   apartmentUnit('apartment_unit', '集中式公寓单间');
 
-  const RentalType(this.code, this.label);
+  const RentalType(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum LandlordType implements Coded {
@@ -106,11 +122,13 @@ enum LandlordType implements Coded {
   brand('brand', '品牌公寓'),
   sublet('sublet', '转租');
 
-  const LandlordType(this.code, this.label);
+  const LandlordType(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum ListingStatus implements Coded {
@@ -123,11 +141,13 @@ enum ListingStatus implements Coded {
   rejected('rejected', '淘汰'),
   signed('signed', '签约');
 
-  const ListingStatus(this.code, this.label);
+  const ListingStatus(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum Availability implements Coded {
@@ -135,11 +155,13 @@ enum Availability implements Coded {
   available('available', '在租'),
   gone('gone', '已下架');
 
-  const Availability(this.code, this.label);
+  const Availability(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 /// 图片拍的是哪里。
@@ -153,11 +175,13 @@ enum ImageRoom implements Coded {
   floorPlan('floor_plan', '户型图'),
   other('other', '其他');
 
-  const ImageRoom(this.code, this.label);
+  const ImageRoom(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum RoomKind implements Coded {
@@ -166,11 +190,13 @@ enum RoomKind implements Coded {
   partition('partition', '隔断间'),
   other('other', '其他');
 
-  const RoomKind(this.code, this.label);
+  const RoomKind(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum Orientation implements Coded {
@@ -185,11 +211,13 @@ enum Orientation implements Coded {
   ns('ns', '南北通透'),
   ew('ew', '东西');
 
-  const Orientation(this.code, this.label);
+  const Orientation(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum Decoration implements Coded {
@@ -197,11 +225,13 @@ enum Decoration implements Coded {
   simple('simple', '简装'),
   fine('fine', '精装');
 
-  const Decoration(this.code, this.label);
+  const Decoration(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum Facility implements Coded {
@@ -220,22 +250,26 @@ enum Facility implements Coded {
   microwave('microwave', '微波炉'),
   heating('heating', '暖气');
 
-  const Facility(this.code, this.label);
+  const Facility(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum UtilityType implements Coded {
   residential('residential', '民用'),
   commercial('commercial', '商用');
 
-  const UtilityType(this.code, this.label);
+  const UtilityType(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum FeeCycle implements Coded {
@@ -243,11 +277,13 @@ enum FeeCycle implements Coded {
   monthly('monthly', '每月'),
   yearly('yearly', '每年');
 
-  const FeeCycle(this.code, this.label);
+  const FeeCycle(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum ClaimOrigin implements Coded {
@@ -256,11 +292,13 @@ enum ClaimOrigin implements Coded {
   user('user', '用户录入'),
   ai('ai', 'AI 录入');
 
-  const ClaimOrigin(this.code, this.label);
+  const ClaimOrigin(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum SourceOrigin implements Coded {
@@ -269,11 +307,13 @@ enum SourceOrigin implements Coded {
   ai('ai', 'AI'),
   fileImport('file_import', '文件导入');
 
-  const SourceOrigin(this.code, this.label);
+  const SourceOrigin(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum ContactRole implements Coded {
@@ -284,22 +324,26 @@ enum ContactRole implements Coded {
   subletter('subletter', '转租人'),
   roommate('roommate', '室友');
 
-  const ContactRole(this.code, this.label);
+  const ContactRole(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum ViewingMode implements Coded {
   onsite('onsite', '实地'),
   video('video', '视频');
 
-  const ViewingMode(this.code, this.label);
+  const ViewingMode(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum RiskState implements Coded {
@@ -307,20 +351,24 @@ enum RiskState implements Coded {
   ok('ok', '确认没问题'),
   problem('problem', '有问题');
 
-  const RiskState(this.code, this.label);
+  const RiskState(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }
 
 enum CommuteOrigin implements Coded {
   manual('manual', '手动填写'),
   map('map', '地图服务计算');
 
-  const CommuteOrigin(this.code, this.label);
+  const CommuteOrigin(this.code, this.zhLabel);
   @override
   final String code;
   @override
-  final String label;
+  final String zhLabel;
+  @override
+  String get label => term(zhLabel);
 }

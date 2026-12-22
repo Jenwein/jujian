@@ -8,6 +8,7 @@ import '../services.dart';
 import '../strings/common.dart';
 import '../strings/detail.dart';
 import '../strings/listings.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import 'detail_images.dart';
 import 'detail_records.dart';
@@ -31,7 +32,7 @@ class DetailPage extends ConsumerWidget {
         title: SDetail.notFound,
         action: FilledButton(
           onPressed: () => context.go('/library'),
-          child: const Text(SDetail.backToLibrary),
+          child: Text(SDetail.backToLibrary),
         ),
       );
     }
@@ -89,7 +90,7 @@ class DetailPage extends ConsumerWidget {
 
     Widget editButton(List<FieldGroup> groups) => TextButton.icon(
       icon: const Icon(Icons.edit_outlined, size: 16),
-      label: const Text(S.edit),
+      label: Text(S.edit),
       onPressed: () => edit(groups),
     );
 
@@ -104,11 +105,7 @@ class DetailPage extends ConsumerWidget {
       final (text, color, on) = current == null
           ? (SDetail.conflict, scheme.errorContainer, scheme.onErrorContainer)
           : current.verified
-          ? (
-              SDetail.markVerified,
-              scheme.primaryContainer,
-              scheme.onPrimaryContainer,
-            )
+          ? (SDetail.markVerified, okColors(scheme).$1, okColors(scheme).$2)
           : current.origin == ClaimOrigin.ai
           ? (
               SDetail.markAi,
@@ -169,7 +166,7 @@ class DetailPage extends ConsumerWidget {
             trailing: TextButton(
               onPressed: () =>
                   showCommunityDialog(context, ref, bundle: bundle),
-              child: const Text(SDetail.communityEdit),
+              child: Text(SDetail.communityEdit),
             ),
           ),
           ...fieldRows(const [FieldGroup.location]),
@@ -249,7 +246,7 @@ class DetailPage extends ConsumerWidget {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.add_comment_outlined, size: 16),
-          label: const Text(SDetail.appendNote),
+          label: Text(SDetail.appendNote),
           onPressed: () async {
             final text = await promptText(
               context,
@@ -269,7 +266,6 @@ class DetailPage extends ConsumerWidget {
       listingId: listingId,
       child: PageBody(
         title: l.title,
-        maxWidth: 1480,
         leading: IconButton(
           tooltip: S.back,
           icon: const Icon(Icons.arrow_back),
@@ -278,7 +274,7 @@ class DetailPage extends ConsumerWidget {
         actions: [
           FilledButton.tonalIcon(
             icon: const Icon(Icons.help_outline, size: 18),
-            label: const Text(SDetail.questions),
+            label: Text(SDetail.questions),
             onPressed: () => showQuestionsDialog(context, eval.questions),
           ),
           const SizedBox(width: 12),
@@ -303,7 +299,7 @@ class DetailPage extends ConsumerWidget {
           ),
           PopupMenuButton<String>(
             tooltip: S.moreActions,
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'delete',
                 child: Text(SDetail.deleteListing),
@@ -354,7 +350,7 @@ class DetailPage extends ConsumerWidget {
                       context.go('/library/$kept');
                     }
                   },
-                  child: const Text(SDetail.review),
+                  child: Text(SDetail.review),
                 ),
               ),
             ),
@@ -459,7 +455,7 @@ class _CostBox extends StatelessWidget {
               style: theme.textTheme.headlineSmall,
             )
           else ...[
-            const UnknownText(text: SDetail.costNoBasis),
+            UnknownText(text: SDetail.costNoBasis),
             Text(summary.unknownReason ?? '', style: theme.textTheme.bodySmall),
           ],
           const SizedBox(height: 8),
@@ -473,7 +469,10 @@ class _CostBox extends StatelessWidget {
                     child: Text(
                       line.detail == null
                           ? line.label
-                          : '${line.label}（${line.detail}）',
+                          : tr(
+                              '${line.label}（${line.detail}）',
+                              '${line.label} (${line.detail})',
+                            ),
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -494,7 +493,10 @@ class _CostBox extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${SDetail.excluded}：${summary.excluded.join('、')}',
+                tr(
+                  '${SDetail.excluded}：${summary.excluded.join('、')}',
+                  '${SDetail.excluded}: ${summary.excluded.join(', ')}',
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onTertiaryContainer,
                 ),
@@ -516,7 +518,7 @@ class _HardCriteria extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    if (eval.checks.isEmpty) return const Text(SDetail.noResidents);
+    if (eval.checks.isEmpty) return Text(SDetail.noResidents);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -615,7 +617,7 @@ class _Commutes extends ConsumerWidget {
         );
       }
     }
-    if (rows.isEmpty) return const Text(SDetail.noDestinations);
+    if (rows.isEmpty) return Text(SDetail.noDestinations);
     return Column(children: rows);
   }
 }
@@ -655,7 +657,7 @@ class _Risks extends ConsumerWidget {
                   color: switch (state) {
                     RiskState.problem => scheme.error,
                     RiskState.unknown => cautionFg,
-                    RiskState.ok => scheme.primary,
+                    RiskState.ok => okColors(scheme).$2,
                   },
                 ),
                 const SizedBox(width: 8),
@@ -674,7 +676,7 @@ class _Risks extends ConsumerWidget {
                       children: [
                         if (note != null && note.isNotEmpty)
                           TextSpan(
-                            text: '　$note',
+                            text: tr('　$note', '  $note'),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                               fontWeight: FontWeight.normal,
@@ -714,11 +716,26 @@ class _Risks extends ConsumerWidget {
                 ),
                 SegmentedButton<RiskState>(
                   showSelectedIcon: false,
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity(horizontal: -4, vertical: -4),
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStateProperty.resolveWith(
+                      (s) => s.contains(WidgetState.selected)
+                          ? _riskColors(state, scheme).$1
+                          : null,
+                    ),
+                    foregroundColor: WidgetStateProperty.resolveWith(
+                      (s) => s.contains(WidgetState.selected)
+                          ? _riskColors(state, scheme).$2
+                          : null,
+                    ),
+                    visualDensity: const VisualDensity(
+                      horizontal: -4,
+                      vertical: -4,
+                    ),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12)),
-                    padding: WidgetStatePropertyAll(
+                    textStyle: const WidgetStatePropertyAll(
+                      TextStyle(fontSize: 12),
+                    ),
+                    padding: const WidgetStatePropertyAll(
                       EdgeInsets.symmetric(horizontal: 8),
                     ),
                   ),
@@ -739,6 +756,17 @@ class _Risks extends ConsumerWidget {
     );
   }
 }
+
+/// 风险项当前状态在按钮上的底色和文字色。
+(Color, Color) _riskColors(RiskState state, ColorScheme scheme) =>
+    switch (state) {
+      RiskState.problem => (scheme.error, scheme.onError),
+      RiskState.ok => okColors(scheme),
+      RiskState.unknown => (
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+      ),
+    };
 
 /// 页面顶部的摘要：两个汇总数字、通勤、硬性条件结论和未知项数量。
 class _Summary extends StatelessWidget {
@@ -767,7 +795,7 @@ class _Summary extends StatelessWidget {
 
     Widget cost(String title, CostSummary s) => stat(title, [
       if (!s.hasBasis) ...[
-        const Row(
+        Row(
           mainAxisSize: MainAxisSize.min,
           children: [UnknownText(text: SDetail.costNoBasis)],
         ),
@@ -799,7 +827,12 @@ class _Summary extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('${c.resident.name} → ${d.name}　'),
+                  Text(
+                    tr(
+                      '${c.resident.name} → ${d.name}　',
+                      '${c.resident.name} → ${d.name}  ',
+                    ),
+                  ),
                   if (m == null)
                     const UnknownText()
                   else

@@ -86,6 +86,8 @@ void main() {
       secrets: MemorySecretStore(),
       fetchImage: _fakeFetch,
     );
+    _services.settings.language = 'zh';
+    uiLanguage = AppLanguage.zh;
     _projectId = _wb.createProject({'name': '春天找房', 'city_name': '上海'}).$1.id;
   });
 

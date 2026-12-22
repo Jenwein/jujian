@@ -12,6 +12,7 @@ import '../strings/common.dart';
 import '../strings/detail.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
+import '../widgets/region_input.dart';
 import 'history_text.dart';
 
 String _same(String s) => s;
@@ -64,13 +65,13 @@ Future<void> _formDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.cancel),
+          child: Text(S.cancel),
         ),
         FilledButton(
           onPressed: () {
             if (onSave(context)) Navigator.pop(context);
           },
-          child: const Text(S.save),
+          child: Text(S.save),
         ),
       ],
     ),
@@ -86,22 +87,22 @@ Future<void> showQuestionsDialog(BuildContext context, List<String> questions) {
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text(SDetail.questions),
+      title: Text(SDetail.questions),
       content: SizedBox(
         width: 520,
         child: questions.isEmpty
-            ? const Text(SDetail.noQuestions)
+            ? Text(SDetail.noQuestions)
             : SingleChildScrollView(child: SelectableText(text)),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(S.close),
+          child: Text(S.close),
         ),
         if (questions.isNotEmpty)
           FilledButton.icon(
             icon: const Icon(Icons.copy, size: 16),
-            label: const Text(SDetail.copyAll),
+            label: Text(SDetail.copyAll),
             onPressed: () => copyText(context, text),
           ),
       ],
@@ -136,7 +137,7 @@ Future<void> showClaimsDialog(
         content: SizedBox(
           width: 560,
           child: own.isEmpty
-              ? const Text(SDetail.noClaims)
+              ? Text(SDetail.noClaims)
               : SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -179,7 +180,7 @@ Future<void> showClaimsDialog(
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text(SDetail.claimVerifiedSwitch),
+                              Text(SDetail.claimVerifiedSwitch),
                               Switch(
                                 value: c.verified,
                                 onChanged: (v) => runAction(
@@ -208,7 +209,7 @@ Future<void> showClaimsDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(S.close),
+            child: Text(S.close),
           ),
         ],
       );
@@ -228,6 +229,7 @@ Future<void> showCommunityDialog(
   final wb = ref.read(workbenchProvider);
   final all = wb.communities()..sort((a, b) => a.name.compareTo(b.name));
   String? picked = bundle.listing.communityId;
+  final city = findCity(ref.read(projectContextProvider)?.project.cityName);
   var values = <String, Object?>{};
   var epoch = 0;
 
@@ -256,14 +258,14 @@ Future<void> showCommunityDialog(
     title: SDetail.communityEdit,
     body: (setState) => [
       InputDecorator(
-        decoration: const InputDecoration(labelText: SDetail.communityPick),
+        decoration: InputDecoration(labelText: SDetail.communityPick),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<String?>(
             value: picked,
             isDense: true,
             isExpanded: true,
             items: [
-              const DropdownMenuItem(child: Text(SDetail.communityNone)),
+              DropdownMenuItem(child: Text(SDetail.communityNone)),
               for (final c in all)
                 DropdownMenuItem(
                   value: c.id,
@@ -273,7 +275,7 @@ Future<void> showCommunityDialog(
                         : '${c.name} · ${c.districtName}',
                   ),
                 ),
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: _newCommunity,
                 child: Text(SDetail.communityNew),
               ),
@@ -292,7 +294,12 @@ Future<void> showCommunityDialog(
           mainAxisSize: MainAxisSize.min,
           children: _spaced([
             _textField(values, 'name', SDetail.communityName),
-            _textField(values, 'district_name', SDetail.district),
+            DistrictInput(
+              label: SDetail.district,
+              value: values['district_name'] as String?,
+              city: city,
+              onChanged: (v) => values['district_name'] = v,
+            ),
             _textField(values, 'business_area', SDetail.businessArea),
             _textField(values, 'address', SDetail.address),
             ValueTextField<int>(
@@ -378,7 +385,7 @@ class SourcesSection extends ConsumerWidget {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.add, size: 16),
-          label: const Text(SDetail.addSource),
+          label: Text(SDetail.addSource),
           onPressed: () {
             final values = <String, Object?>{};
             _formDialog(
@@ -408,7 +415,7 @@ class SourcesSection extends ConsumerWidget {
         ),
       ],
       child: bundle.sources.isEmpty
-          ? const Text(SDetail.noSources)
+          ? Text(SDetail.noSources)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -451,7 +458,7 @@ class SourcesSection extends ConsumerWidget {
                             child: ExpansionTile(
                               tilePadding: EdgeInsets.zero,
                               dense: true,
-                              title: const Text(SDetail.showRaw),
+                              title: Text(SDetail.showRaw),
                               expandedAlignment: Alignment.centerLeft,
                               children: [SelectableText(s.rawText!)],
                             ),
@@ -513,14 +520,14 @@ class ViewingsSection extends ConsumerWidget {
           onChanged: (v) => visited = v,
         ),
         InputDecorator(
-          decoration: const InputDecoration(labelText: SDetail.viewingContact),
+          decoration: InputDecoration(labelText: SDetail.viewingContact),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String?>(
               value: contactId,
               isDense: true,
               isExpanded: true,
               items: [
-                const DropdownMenuItem(child: Text(SDetail.noContact)),
+                DropdownMenuItem(child: Text(SDetail.noContact)),
                 for (final c in bundle.contacts)
                   DropdownMenuItem(value: c.id, child: Text(c.name)),
               ],
@@ -562,12 +569,12 @@ class ViewingsSection extends ConsumerWidget {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.add, size: 16),
-          label: const Text(SDetail.addViewing),
+          label: Text(SDetail.addViewing),
           onPressed: () => _edit(context, ref, null),
         ),
       ],
       child: bundle.viewings.isEmpty
-          ? const Text(SDetail.noViewings)
+          ? Text(SDetail.noViewings)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -785,12 +792,12 @@ class ContactsSection extends ConsumerWidget {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.person_add_alt, size: 16),
-          label: const Text(SDetail.addContact),
+          label: Text(SDetail.addContact),
           onPressed: () => _edit(context, ref, null),
         ),
       ],
       child: bundle.contacts.isEmpty
-          ? const Text(SDetail.noContacts)
+          ? Text(SDetail.noContacts)
           : Column(
               children: [
                 for (final c in bundle.contacts)
@@ -799,7 +806,12 @@ class ContactsSection extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.person_outline),
                     title: Text(
-                      c.role == null ? c.name : '${c.name}（${c.role!.label}）',
+                      c.role == null
+                          ? c.name
+                          : tr(
+                              '${c.name}（${c.role!.label}）',
+                              '${c.name} (${c.role!.label})',
+                            ),
                     ),
                     subtitle: Text(
                       [
@@ -847,18 +859,92 @@ String actorLabel(String actor) {
   return actor;
 }
 
+/// 房源详情里的修改历史区块。
+class HistorySection extends StatelessWidget {
+  const HistorySection({super.key, required this.listingId});
+
+  final String listingId;
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    title: SDetail.history,
+    child: HistoryList(listingId: listingId),
+  );
+}
+
+/// 整个项目的修改历史，从内容区右侧展开的面板。
+class HistoryPanel extends StatelessWidget {
+  const HistoryPanel({
+    super.key,
+    required this.projectId,
+    required this.elevated,
+    required this.onClose,
+  });
+
+  final String projectId;
+
+  /// 盖在内容上时加阴影。
+  final bool elevated;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      elevation: elevated ? 12 : 0,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: theme.colorScheme.outlineVariant),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      SDetail.history,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: S.close,
+                    icon: const Icon(Icons.close),
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: HistoryList(projectId: projectId),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 修改历史列表。[listingId] 和 [projectId] 限定范围。
-class HistorySection extends ConsumerStatefulWidget {
-  const HistorySection({super.key, this.listingId, this.projectId});
+class HistoryList extends ConsumerStatefulWidget {
+  const HistoryList({super.key, this.listingId, this.projectId});
 
   final String? listingId;
   final String? projectId;
 
   @override
-  ConsumerState<HistorySection> createState() => _HistorySectionState();
+  ConsumerState<HistoryList> createState() => _HistoryListState();
 }
 
-class _HistorySectionState extends ConsumerState<HistorySection> {
+class _HistoryListState extends ConsumerState<HistoryList> {
   int _limit = 10;
 
   @override
@@ -873,92 +959,87 @@ class _HistorySectionState extends ConsumerState<HistorySection> {
       limit: _limit + 1,
     );
     final shown = batches.take(_limit).toList();
-    return SectionCard(
-      title: SDetail.history,
-      child: shown.isEmpty
-          ? const Text(SDetail.noHistory)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final b in shown)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    '${formatLocalTime(b.at)} · '
-                                    '${actorLabel(b.actor)}',
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  if (Actor.isAi(b.actor))
-                                    Tag(
-                                      SDetail.markAi,
-                                      color: scheme.tertiaryContainer,
-                                      onColor: scheme.onTertiaryContainer,
-                                    ),
-                                  if (b.isUndo) const Tag(SDetail.isUndo),
-                                  if (b.undoneBy != null)
-                                    const Tag(SDetail.undone),
-                                ],
-                              ),
-                              if (widget.listingId == null &&
-                                  b.listingIds.isNotEmpty)
+    return shown.isEmpty
+        ? Text(SDetail.noHistory)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final b in shown)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
                                 Text(
-                                  SDetail.historyListings([
-                                    for (final id in b.listingIds)
-                                      store
-                                              .get<Listing>(
-                                                EntityType.listing,
-                                                id,
-                                                includeDeleted: true,
-                                              )
-                                              ?.title ??
-                                          SDetail.deletedListing,
-                                  ]),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  '${formatLocalTime(b.at)} · '
+                                  '${actorLabel(b.actor)}',
+                                  style: theme.textTheme.titleSmall,
                                 ),
-                              ..._lines(b, theme),
-                            ],
-                          ),
+                                if (Actor.isAi(b.actor))
+                                  Tag(
+                                    SDetail.markAi,
+                                    color: scheme.tertiaryContainer,
+                                    onColor: scheme.onTertiaryContainer,
+                                  ),
+                                if (b.isUndo) Tag(SDetail.isUndo),
+                                if (b.undoneBy != null) Tag(SDetail.undone),
+                              ],
+                            ),
+                            if (widget.listingId == null &&
+                                b.listingIds.isNotEmpty)
+                              Text(
+                                SDetail.historyListings([
+                                  for (final id in b.listingIds)
+                                    store
+                                            .get<Listing>(
+                                              EntityType.listing,
+                                              id,
+                                              includeDeleted: true,
+                                            )
+                                            ?.title ??
+                                        SDetail.deletedListing,
+                                ]),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ..._lines(b, theme),
+                          ],
                         ),
-                        if (b.canUndo && !b.isUndo)
-                          TextButton.icon(
-                            icon: const Icon(Icons.undo, size: 16),
-                            label: const Text(S.undo),
-                            onPressed: () => runAction(context, () {
-                              final r = store.undo(
-                                b.batchId,
-                                actor: Actor.user,
-                              );
-                              showMessage(
-                                context,
-                                r.skipped == 0
-                                    ? SDetail.undoDone
-                                    : SDetail.undoSkipped(r.skipped),
-                              );
-                            }),
-                          ),
-                      ],
-                    ),
+                      ),
+                      if (b.canUndo && !b.isUndo)
+                        TextButton.icon(
+                          icon: const Icon(Icons.undo, size: 16),
+                          label: Text(S.undo),
+                          onPressed: () => runAction(context, () {
+                            final r = store.undo(b.batchId, actor: Actor.user);
+                            showMessage(
+                              context,
+                              r.skipped == 0
+                                  ? SDetail.undoDone
+                                  : SDetail.undoSkipped(r.skipped),
+                            );
+                          }),
+                        ),
+                    ],
                   ),
-                if (batches.length > _limit)
-                  TextButton(
-                    onPressed: () => setState(() => _limit += 20),
-                    child: const Text(SDetail.showMore),
-                  ),
-              ],
-            ),
-    );
+                ),
+              if (batches.length > _limit)
+                TextButton(
+                  onPressed: () => setState(() => _limit += 20),
+                  child: Text(SDetail.showMore),
+                ),
+            ],
+          );
   }
 
   List<Widget> _lines(ChangeBatch b, ThemeData theme) {
