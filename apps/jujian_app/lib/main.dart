@@ -1,15 +1,22 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'src/app.dart';
+import 'src/browser.dart';
 import 'src/services.dart';
 import 'src/settings.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final services = AppServices.open(defaultDataRoot());
+  final root = defaultDataRoot();
+  final services = AppServices.open(
+    root,
+    browser: WebviewBrowserHost(Directory(p.join(root.path, 'sources'))),
+  );
   await services.mcp.init();
   runApp(
     ProviderScope(

@@ -56,6 +56,12 @@ class FakeBrowser implements BrowserHost {
 
   @override
   Future<void> clearData(String sourceId) async => calls.add('clear $sourceId');
+
+  @override
+  Future<List<BrowserCookie>> cookies(String sourceId) async => [
+    BrowserCookie(name: 'sid', value: 'abc', domain: '.example.com'),
+    BrowserCookie(name: 'other', value: 'x', domain: 'tracker.net'),
+  ];
 }
 
 /// 第一次调用报 [code]，登录或验证之后正常。
@@ -151,7 +157,7 @@ void main() {
     );
     hub.setEnabled(id, true);
     expect((await hub.search(id, cityCode: '310000')).items, isNotEmpty);
-    hub.remove(id);
+    await hub.remove(id);
     expect(hub.sources(), isEmpty);
     expect(hub.candidate(page.items.first.id), isNull);
   });
@@ -181,6 +187,10 @@ void main() {
       'pageRequest GET https://example.com/api',
     ]);
     expect((await hub.loginState(id))!.account, '张三');
+    // 浏览器里属于数据源域名的 Cookie 交给了网络请求，别的域名的不要。
+    final saved = File(p.join(dir.path, id, 'cookies.json')).readAsStringSync();
+    expect(saved, contains('sid=abc'));
+    expect(saved, isNot(contains('tracker.net')));
   });
 
   test('用户没有完成登录时把错误交出去', () async {

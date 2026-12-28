@@ -160,6 +160,36 @@ abstract final class SSrc {
   );
   static String get retry => tr('重试', 'Retry');
 
+  // ---- 内置浏览器 ----
+  static String loginWindow(String host) => tr('登录 $host', 'Sign in to $host');
+  static String verifyWindow(String host) => tr(
+    '完成 $host 的验证后关掉这个窗口',
+    'Finish the check on $host, then close this window',
+  );
+  static String get backgroundWindow => tr('居见后台页面', 'Jujian background page');
+  static String get browserMissing => tr(
+    '这台电脑上没有内置浏览器要用的系统组件（Windows 上是 WebView2 运行时）',
+    'The system component the built-in browser needs is missing (the WebView2 Runtime on Windows)',
+  );
+  static String browserFailed(String reason) =>
+      tr('内置浏览器打不开：$reason', 'The built-in browser could not open: $reason');
+  static String browserDomain(String host) => tr(
+    '$host 不在数据源声明的域名里',
+    '$host is not among the domains the data source declares',
+  );
+  static String get browserPattern =>
+      tr('登录成功的网址条件写得不对', 'The sign-in success URL pattern is not valid');
+  static String browserTimeout(int seconds) =>
+      tr('页面 $seconds 秒内没有结果', 'The page gave no result within $seconds s');
+  static String browserWaitFor(String selector, int seconds) => tr(
+    '等了 $seconds 秒，页面里没有出现 $selector',
+    '$selector did not appear on the page within $seconds s',
+  );
+  static String browserScript(String reason) =>
+      tr('页面里的代码出错：$reason', 'Code in the page failed: $reason');
+  static String get browserClosed =>
+      tr('后台页面被关掉了', 'The background page was closed');
+
   /// 数据源调用失败时给用户看的话。
   static String failure(String code, String message) => switch (code) {
     'NEED_LOGIN' => tr('需要先登录这个数据源', 'Sign in to this data source first'),
@@ -174,7 +204,7 @@ abstract final class SSrc {
       'The platform’s response could not be read; the data source may need an update',
     ),
     'NETWORK' => tr('网络出错：$message', 'Network error: $message'),
-    'TIMEOUT' => tr('等了太久没有结果', 'It took too long'),
+    'TIMEOUT' => tr('等了太久没有结果：$message', 'It took too long: $message'),
     'UNSUPPORTED' => message,
     _ => tr('数据源出错了：$message', 'The data source failed: $message'),
   };

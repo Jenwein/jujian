@@ -263,7 +263,7 @@ class SourcesSection extends ConsumerWidget {
       )) {
         return;
       }
-      hub.remove(s.meta.id);
+      await hub.remove(s.meta.id);
     }
 
     Widget row(InstalledSource s) {

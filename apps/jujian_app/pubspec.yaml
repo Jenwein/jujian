@@ -23,6 +23,7 @@ dependencies:
   path: ^1.9.1
   desktop_drop: ^0.8.4
   pasteboard: ^0.6.2
+  desktop_webview_window: 0.4.3
 
 dev_dependencies:
   flutter_test:

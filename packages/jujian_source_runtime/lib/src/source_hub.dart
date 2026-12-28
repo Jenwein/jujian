@@ -137,8 +137,9 @@ class SourceHub {
   }
 
   /// 删除数据源，连同它的存储和登录状态。
-  void remove(String id) {
+  Future<void> remove(String id) async {
     _drop(id);
+    await browser?.clearData(id);
     registry.remove(id);
     _candidates.removeWhere((_, c) => c.sourceId == id);
     _changes.add(null);
@@ -222,6 +223,7 @@ class SourceHub {
         final host = browser;
         if (host == null) rethrow;
         if (!await host.verify(id, allow: session.meta.allowsUrl)) rethrow;
+        await session.syncBrowserCookies();
       } else {
         rethrow;
       }

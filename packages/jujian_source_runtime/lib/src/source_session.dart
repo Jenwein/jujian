@@ -259,6 +259,17 @@ class SourceSession {
   /// 登录成功返回真，用户放弃返回假。
   Future<bool> login() => _run('login', [], (value, _) => value != false);
 
+  /// 把内置浏览器里属于本数据源域名的 Cookie 交给 `jujian.http`，
+  /// 两边共用一份登录状态。
+  Future<void> syncBrowserCookies() async {
+    final browser = _browser, store = _cookies;
+    if (browser == null || store == null) return;
+    for (final c in await browser.cookies(meta.id)) {
+      if (!meta.allowsUrl(c.url)) continue;
+      await store.save(c.url, [c.toSetCookie()]);
+    }
+  }
+
   /// 清除本数据源的存储。
   Future<void> clearStorage() => _enqueue(() async {
     _stored = {};
@@ -428,6 +439,7 @@ class SourceSession {
       }
       if (code is String &&
           (SourceErrorCode.fromScript.contains(code) ||
+              code == SourceErrorCode.timeout ||
               code == SourceErrorCode.scriptError)) {
         throw SourceException(
           code,
@@ -617,7 +629,7 @@ class SourceSession {
         final when = m['successWhen'];
         call.active.stop();
         try {
-          return await browser.login(
+          final ok = await browser.login(
             meta.id,
             BrowserLoginRequest(
               url: _url(m['url']),
@@ -627,12 +639,14 @@ class SourceSession {
             ),
             allow: meta.allowsUrl,
           );
+          await syncBrowserCookies();
+          return ok;
         } finally {
           call.active.start();
         }
       case 'browserFetchPage':
         final url = _url(m['url']);
-        return _logged<String>(
+        final html = await _logged<String>(
           call,
           'browser',
           'GET',
@@ -649,6 +663,8 @@ class SourceSession {
           ),
           size: (r) => r.length,
         );
+        await syncBrowserCookies();
+        return html;
       case 'browserPageRequest':
         final url = _url(m['url']);
         final method = '${m['method'] ?? 'GET'}'.toUpperCase();
@@ -675,6 +691,7 @@ class SourceSession {
           size: (r) => r.body.length,
           status: (r) => r.status,
         );
+        await syncBrowserCookies();
         return {'status': r.status, 'data': r.body};
     }
     throw SourceException(SourceErrorCode.unsupported, '没有这项能力：$name');
