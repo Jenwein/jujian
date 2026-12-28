@@ -5,6 +5,7 @@ export 'src/browser_host.dart';
 export 'src/domains.dart';
 export 'src/errors.dart';
 export 'src/http.dart';
+export 'src/query.dart';
 export 'src/quickjs_engine.dart';
 export 'src/script_engine.dart';
 export 'src/source_draft.dart';

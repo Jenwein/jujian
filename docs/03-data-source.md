@@ -108,6 +108,18 @@ return {
 `query` 包含城市代码、用户填写的搜索条件和排序方式。`page` 从 1 开始。
 
 ```js
+{
+  city: "310000",
+  sort: "default",
+  keyword: "地铁",
+  district: ["310115"],          // 选项类的条件：所选取值的数组
+  rent: { min: 400000, max: 700000 },  // 范围类的条件：上下限，可以只有一边
+}
+```
+
+`query` 里只有用户填了的条件，并且都在 `capabilities` 给出的范围里。
+
+```js
 return {
   items: [ /* 房源草稿，见下 */ ],
   hasMore: true,
@@ -338,16 +350,23 @@ const json = await jujian.browser.pageRequest({
 |---|---|
 | `jujian-source check <脚本文件>` | 检查说明信息和登记的函数是否合格 |
 | `jujian-source capabilities <脚本文件> --city <城市代码>` | 输出支持的搜索条件 |
-| `jujian-source search <脚本文件> --city <城市代码> [--keyword <关键词>] [--rent-max <元>] [--page <页码>]` | 运行搜索并输出房源草稿和校验结果 |
+| `jujian-source search <脚本文件> --city <城市代码> [--keyword <关键词>] [--rent-min <元>] [--rent-max <元>] [--filter <条件>=<取值>] [--sort <排序方式>] [--page <页码>]` | 运行搜索并输出房源草稿和校验结果 |
 | `jujian-source detail <脚本文件> <房源链接或编号>` | 读取一条房源的详情 |
 | `jujian-source resolve <脚本文件> <链接>` | 测试链接解析 |
+| `jujian-source availability <脚本文件> <房源链接或编号>` | 检查一条房源是否还在出租 |
+| `jujian-source types` | 输出类型定义 `jujian-source.d.ts` 的内容 |
+
+`--filter` 可以写多次。选项类的条件多个取值用逗号隔开；范围类的条件写成“下限-上限”，其中一边可以不写。
 
 示例：
 
 ```
 jujian-source check demo.js
 jujian-source search demo.js --city 310000 --rent-max 7000
-jujian-source resolve demo.js https://example.com/listing/123456
+jujian-source search demo.js --city 310000 --filter bedrooms=1,2 --sort rent_asc
+jujian-source resolve demo.js https://example.com/listing/1001
 ```
+
+结果输出到标准输出；每次调用的耗时、日志、网络请求和被丢弃的字段输出到标准错误。退出码 0 表示成功，1 表示数据源有问题，64 表示命令的用法不对。命令行工具里数据源的存储和登录状态只在当次运行里有效。
 
 命令行工具不含内置浏览器。使用了 `jujian.browser` 的数据源在居见应用的调试面板里调试。

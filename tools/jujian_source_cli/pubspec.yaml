@@ -1,0 +1,21 @@
+name: jujian_source_cli
+description: 命令行工具 jujian-source：在居见应用之外运行和调试数据源脚本。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+
+executables:
+  jujian-source: jujian_source
+
+dependencies:
+  args: ^2.7.0
+  jujian_core: any
+  jujian_source_runtime: any
+
+dev_dependencies:
+  lints: ^6.0.0
+  path: ^1.9.1
+  test: ^1.25.6

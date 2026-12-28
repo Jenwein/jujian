@@ -9,6 +9,7 @@ const _packages = {
   'packages/jujian_mcp': 'dart',
   'packages/jujian_source_runtime': 'dart',
   'tools/jujian_mcp_bridge': 'dart',
+  'tools/jujian_source_cli': 'dart',
   'apps/jujian_app': 'flutter',
 };
 
