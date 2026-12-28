@@ -104,7 +104,7 @@ const _prelude = r'''
   };
 
   const state = { impl: null };
-  const names = ['capabilities', 'search', 'detail', 'resolveUrl', 'checkAvailability', 'checkLogin'];
+  const names = ['capabilities', 'search', 'detail', 'resolveUrl', 'checkAvailability', 'checkLogin', 'login'];
 
   const jujian = {
     register(impl) {

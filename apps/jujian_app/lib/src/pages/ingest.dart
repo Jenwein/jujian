@@ -60,8 +60,10 @@ Future<IngestResult?> ingestWithConfirm(
   BuildContext context,
   WidgetRef ref,
   ListingDraft draft,
-  SourceOrigin origin,
-) async {
+  SourceOrigin origin, {
+  String? dataSourceId,
+  Map<String, Object?>? publisher,
+}) async {
   final wb = ref.read(workbenchProvider);
   final projectId = ref.read(currentProjectIdProvider);
   if (projectId == null) return null;
@@ -144,6 +146,8 @@ Future<IngestResult?> ingestWithConfirm(
       acceptCommunityMatch: acceptCommunity,
       mergeInto: mergeInto,
       allowAutoMerge: false,
+      dataSourceId: dataSourceId,
+      publisher: publisher,
     );
   });
   final r = result;

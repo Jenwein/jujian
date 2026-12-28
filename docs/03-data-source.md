@@ -58,6 +58,7 @@ jujian.register({
   async resolveUrl(url) { /* 可选：把链接解析成房源 */ },
   async checkAvailability(ref) { /* 可选：检查是否还在出租 */ },
   async checkLogin() { /* 可选：返回当前是否已登录 */ },
+  async login() { /* 可选：打开登录窗口让用户登录，返回是否登录成功 */ },
 });
 ```
 
@@ -144,6 +145,10 @@ return {
 ### `checkLogin()`
 
 返回 `{ loggedIn: true | false, account: "显示用的账号名" }`。
+
+### `login()`
+
+用 `jujian.browser.login` 打开登录窗口让用户登录，返回是否登录成功。用户在设置里点“登录”时、以及别的函数报告 `NEED_LOGIN` 时由居见调用。
 
 ## 房源草稿
 
@@ -286,8 +291,8 @@ const json = await jujian.browser.pageRequest({
 
 | 代码 | 含义 | 居见的处理 |
 |---|---|---|
-| `NEED_LOGIN` | 需要登录 | 提示用户并打开登录窗口，完成后重试 |
-| `NEED_VERIFICATION` | 需要人机验证 | 显示后台页面，完成后重试 |
+| `NEED_LOGIN` | 需要登录 | 执行脚本的 `login` 打开登录窗口，登录成功后重试一次；脚本没有 `login` 时提示用户 |
+| `NEED_VERIFICATION` | 需要人机验证 | 显示后台页面，完成后重试一次 |
 | `RATE_LIMITED` | 请求过于频繁 | 提示用户稍后再试 |
 | `NOT_FOUND` | 房源不存在 | 详情页提示；可用性标为 `gone` |
 | `PARSE_ERROR` | 平台返回的内容无法解析 | 提示数据源可能需要更新 |
@@ -331,7 +336,7 @@ const json = await jujian.browser.pageRequest({
 
 - **导入**：从本地文件或网址导入。启用前，居见显示说明信息，包括名称、作者、版本和会访问的域名。
 - **更新**：有 `@updateUrl` 的数据源可以检查更新。发现新版本时显示版本号和域名的变化，用户确认后替换。
-- **管理**：每个数据源可以启用、停用、登录、退出登录、清除存储、删除。
+- **管理**：每个数据源可以启用、停用、登录、退出登录、清除存储、删除。登录执行脚本的 `login`；退出登录清除这个数据源的登录状态；删除连同登录状态和存储一起清掉，已经收藏的房源不受影响。
 - **调试面板**：显示每次调用的参数、耗时、日志、网络请求和被丢弃的字段。
 
 ## 开发工具包

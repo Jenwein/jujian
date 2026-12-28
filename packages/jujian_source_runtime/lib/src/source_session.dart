@@ -255,6 +255,10 @@ class SourceSession {
     );
   });
 
+  /// 让用户登录：执行脚本的 `login`，它用 `jujian.browser.login` 打开登录窗口。
+  /// 登录成功返回真，用户放弃返回假。
+  Future<bool> login() => _run('login', [], (value, _) => value != false);
+
   /// 清除本数据源的存储。
   Future<void> clearStorage() => _enqueue(() async {
     _stored = {};

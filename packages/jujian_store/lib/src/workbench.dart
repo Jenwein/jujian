@@ -388,6 +388,27 @@ class Workbench {
     );
   }
 
+  /// 项目里来自数据源的房源：数据源标识加平台编号（或链接）对应到房源。
+  /// 搜索页据此标出“已收藏”，键的写法见 [sourceKey]。
+  Map<String, String> savedFromSources(String projectId) {
+    final out = <String, String>{};
+    for (final b in bundles(projectId)) {
+      for (final s in b.sources) {
+        final id = s.dataSourceId;
+        if (id == null) continue;
+        if (s.platformItemId != null) {
+          out[sourceKey(id, itemId: s.platformItemId)] = b.listing.id;
+        }
+        if (s.url != null) out[sourceKey(id, url: s.url)] = b.listing.id;
+      }
+    }
+    return out;
+  }
+
+  /// [savedFromSources] 里的键。
+  static String sourceKey(String dataSourceId, {String? itemId, String? url}) =>
+      itemId != null ? '$dataSourceId#$itemId' : '$dataSourceId@$url';
+
   /// 入库前的判断：草稿里的小区对应哪个已有小区、可能与哪些房源是同一套。
   ///
   /// 需要确认的小区对应，在 [acceptCommunityMatch] 为假时不算数：
@@ -423,6 +444,7 @@ class Workbench {
   ///   [acceptCommunityMatch] 为真时采用，并把新叫法记入别名；否则新建小区。
   /// - 与已有房源“确定”是同一套时并入该房源；[mergeInto] 指定要并入的房源。
   ///   [allowAutoMerge] 为假时总是新建。
+  /// - [publisher] 是发布者的联系人字段，记为联系人并关联到房源和来源记录。
   IngestResult ingest(
     String projectId,
     ListingDraft draft, {
@@ -432,6 +454,7 @@ class Workbench {
     String? mergeInto,
     bool allowAutoMerge = true,
     String? dataSourceId,
+    Map<String, Object?>? publisher,
   }) {
     final project = _needProject(projectId);
     final (result, batchId) = store.write(actor, (b) {
@@ -519,11 +542,38 @@ class Workbench {
           origin != SourceOrigin.manual ||
           draft.images.isNotEmpty) {
         final normalized = draft.toExchange()..remove('source');
+        // 发布者记为联系人并关联到房源；这套房源已有同名联系人时沿用它。
+        String? publisherId;
+        if (publisher != null) {
+          final linked = {
+            for (final l in store.query<ListingContact>(
+              EntityType.listingContact,
+              where: {'listing_id': listingId},
+            ))
+              l.contactId,
+          };
+          publisherId = store
+              .query<Contact>(
+                EntityType.contact,
+                where: {'name': publisher['name']},
+              )
+              .where((c) => linked.contains(c.id))
+              .firstOrNull
+              ?.id;
+          if (publisherId == null) {
+            publisherId = b.create<Contact>(EntityType.contact, publisher).id;
+            b.create<ListingContact>(EntityType.listingContact, {
+              'listing_id': listingId,
+              'contact_id': publisherId,
+            });
+          }
+        }
         sourceId = b.create<SourceRecord>(EntityType.sourceRecord, {
           ...?s,
           'listing_id': listingId,
           'origin': origin.code,
           'data_source_id': dataSourceId,
+          'publisher_contact_id': publisherId,
           'captured_at': s?['captured_at'] ?? timeToJson(b.at),
           'normalized': normalized,
         }).id;
