@@ -10,6 +10,7 @@ import '../services.dart';
 import '../strings/common.dart';
 import '../strings/sources.dart';
 import '../widgets/common.dart';
+import 'source_debug.dart';
 
 /// 城市代码对应的名称；清单里没有时就写代码。
 String cityNameOf(String code) {
@@ -381,6 +382,11 @@ class SourcesSection extends ConsumerWidget {
                 child: Text(SSrc.importFile),
               ),
               OutlinedButton(onPressed: importUrl, child: Text(SSrc.importUrl)),
+              TextButton.icon(
+                icon: const Icon(Icons.bug_report_outlined),
+                label: Text(SSrc.debugOpen),
+                onPressed: () => showSourceDebug(context),
+              ),
             ],
           ),
         ],
