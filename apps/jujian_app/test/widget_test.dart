@@ -408,6 +408,53 @@ void main() {
     expect(source.origin, SourceOrigin.dataSource);
     expect(source.dataSourceId, 'com.example.demo');
     expect(find.text(SSrc.saved), findsOneWidget);
+
+    // 在详情页向数据源检查是否还在出租。
+    await tester.tap(find.text(SSrc.saved));
+    await settle();
+    await tester.tap(find.text(SSrc.checkWith('示例数据源')));
+    await settle();
+    final listing = _services.workbench.bundles(id).single.listing;
+    expect(listing.availability, Availability.available);
+    expect(listing.availabilityCheckedAt, isNotNull);
+  });
+
+  testWidgets('粘贴链接：有数据源能解析时直接入库', (tester) async {
+    final id = _seedProject();
+    final hub = _services.sources;
+    hub.install(
+      hub.preview(
+        File(
+          Directory.current.uri
+              .resolve('../../sdk/examples/demo.js')
+              .toFilePath(),
+        ).readAsStringSync(),
+      ),
+    );
+    await _start(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(seconds: 2));
+      }
+    }
+
+    await tester.tap(find.text(SLib.newListing).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(SLib.paste).last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, SLib.pasteLabel),
+      'https://example.com/listing/1003',
+    );
+    await tester.tap(find.text(SLib.next));
+    await settle();
+    final bundle = _services.workbench.bundles(id).single;
+    expect(bundle.sources.single.origin, SourceOrigin.dataSource);
+    expect(bundle.sources.single.platformItemId, '1003');
+    expect(bundle.listing.floor, isNotNull);
   });
 
   testWidgets('窗口宽时需求页和设置页分栏，窄时排成一列', (tester) async {

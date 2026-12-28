@@ -160,6 +160,27 @@ abstract final class SSrc {
   );
   static String get retry => tr('重试', 'Retry');
 
+  // ---- 粘贴链接、检查是否在租 ----
+  static String get resolving =>
+      tr('正在用数据源解析链接…', 'Reading the link with a data source…');
+  static String resolveFailed(String reason) => tr(
+    '数据源没能解析这条链接（$reason），改为手动填写',
+    'The data source could not read this link ($reason); fill it in by hand',
+  );
+  static String get resolveNothing => tr(
+    '数据源不认识这条链接，改为手动填写',
+    'The data source does not recognise this link; fill it in by hand',
+  );
+  static String checkWith(String source) =>
+      tr('向“$source”检查', 'Check with “$source”');
+  static String get checking => tr('正在检查是否还在出租…', 'Checking availability…');
+  static String checked(String state) =>
+      tr('数据源的结果：$state', 'The data source says: $state');
+  static String get checkUnknown => tr(
+    '数据源没法确定这套房源是否还在出租',
+    'The data source cannot tell whether this home is still available',
+  );
+
   // ---- 内置浏览器 ----
   static String loginWindow(String host) => tr('登录 $host', 'Sign in to $host');
   static String verifyWindow(String host) => tr(
