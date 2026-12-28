@@ -32,6 +32,7 @@ const termsEn = <String, String>{
   '无法判断': 'Cannot tell',
   '确定': 'Certain',
   '很可能': 'Very likely',
+  '有迹象': 'Some signs',
   '找房项目': 'Project',
   '居住者': 'Resident',
   '条件': 'Condition',

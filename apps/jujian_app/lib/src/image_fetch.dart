@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:jujian_core/jujian_core.dart';
@@ -128,14 +129,66 @@ Future<List<int>?> fetchImageOverHttp(Uri url) async {
   }
 }
 
-/// 把房源里只有网址的图片保存到本地。
+/// 算一张图片的感知哈希；不是能解码的图片时返回空。
+typedef ImageHasher = Future<String?> Function(Uint8List bytes);
+
+const _hashWidth = 72;
+const _hashHeight = 64;
+
+/// 把图片解码成 72×64，再按 8×8 一块取平均缩成 9×8 的灰度图，交给
+/// [perceptualHash]。
+Future<String?> hashImage(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: _hashWidth,
+      targetHeight: _hashHeight,
+    );
+    final frame = await codec.getNextFrame();
+    final data = await frame.image.toByteData();
+    final width = frame.image.width;
+    final height = frame.image.height;
+    frame.image.dispose();
+    codec.dispose();
+    if (data == null || width != _hashWidth || height != _hashHeight) {
+      return null;
+    }
+    final gray = List<int>.filled(72, 0);
+    for (var by = 0; by < 8; by++) {
+      for (var bx = 0; bx < 9; bx++) {
+        var sum = 0;
+        for (var y = by * 8; y < by * 8 + 8; y++) {
+          for (var x = bx * 8; x < bx * 8 + 8; x++) {
+            final i = (y * width + x) * 4;
+            sum +=
+                data.getUint8(i) * 299 +
+                data.getUint8(i + 1) * 587 +
+                data.getUint8(i + 2) * 114;
+          }
+        }
+        gray[by * 9 + bx] = sum ~/ 64;
+      }
+    }
+    return perceptualHash(gray);
+  } on Object {
+    return null;
+  }
+}
+
+/// 把房源里只有网址的图片保存到本地，并给本地的图片算感知哈希。
 class ImageSaver {
-  ImageSaver(this._workbench, this._data, {ImageFetch? fetch})
-    : _fetch = fetch ?? fetchImageOverHttp;
+  ImageSaver(
+    this._workbench,
+    this._data, {
+    ImageFetch? fetch,
+    ImageHasher? hasher,
+  }) : _fetch = fetch ?? fetchImageOverHttp,
+       _hasher = hasher ?? hashImage;
 
   final Workbench _workbench;
   final DataDirectory _data;
   final ImageFetch _fetch;
+  final ImageHasher _hasher;
 
   /// 正在保存图片的房源。
   final ValueNotifier<Set<String>> busy = ValueNotifier(const {});
@@ -152,6 +205,45 @@ class ImageSaver {
   /// 同一套房源同时只进行一轮。
   Future<int> saveMissing(String listingId) async {
     if (busy.value.contains(listingId)) return 0;
+    final n = await _saveMissing(listingId);
+    await hashMissing(listingId);
+    return n;
+  }
+
+  /// 给 [listingId] 名下已经在本地、还没有感知哈希的图片算哈希，
+  /// 返回这次算了几张。
+  Future<int> hashMissing(String listingId) async {
+    final hashes = <String, String>{};
+    for (final a
+        in _workbench.bundle(listingId)?.images ?? const <Attachment>[]) {
+      if (a.perceptualHash != null) continue;
+      final file = _data.fileOf(a);
+      if (file == null) continue;
+      try {
+        final hash = await _hasher(file.readAsBytesSync());
+        if (hash != null) hashes[a.id] = hash;
+      } on FileSystemException {
+        continue;
+      }
+    }
+    if (hashes.isEmpty || _disposed) return 0;
+    try {
+      _workbench.saveImageHashes(hashes);
+    } on StoreException {
+      return 0;
+    }
+    return hashes.length;
+  }
+
+  /// 给项目里所有房源的图片补上感知哈希。
+  Future<void> hashProject(String projectId) async {
+    for (final b in _workbench.bundles(projectId)) {
+      if (_disposed) return;
+      await hashMissing(b.listing.id);
+    }
+  }
+
+  Future<int> _saveMissing(String listingId) async {
     final pending = [
       for (final a
           in _workbench.bundle(listingId)?.images ?? const <Attachment>[])
@@ -173,6 +265,10 @@ class ImageSaver {
         } on FileSystemException {
           continue;
         }
+        final hash = await _hasher(
+          bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+        );
+        if (hash != null) saved[a.id]!['perceptual_hash'] = hash;
       }
       if (saved.isNotEmpty && !_disposed) {
         try {

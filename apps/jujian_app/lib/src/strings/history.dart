@@ -54,6 +54,8 @@ abstract final class SHistory {
       tr('登记平台上的图片', 'Registered an image from the platform');
   static String get imageSaved =>
       tr('把平台上的图片保存到本地', 'Saved a platform image locally');
+  static String get imageHashed =>
+      tr('给一张图片记下比对用的指纹', 'Recorded a fingerprint of an image for comparison');
   static String get coverSet => tr('把一张图片设为封面', 'Set an image as the cover');
   static String get coverUnset =>
       tr('取消一张图片的封面', 'Removed an image as the cover');

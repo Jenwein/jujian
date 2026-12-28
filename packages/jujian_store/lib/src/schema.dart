@@ -189,6 +189,7 @@ const Map<EntityType, Map<String, Col>> entityColumns = {
     'content_hash': _t,
     'media_type': _t,
     'original_name': _t,
+    'perceptual_hash': _t,
     'source_url': _t,
     'caption': _t,
     'room': _t,
@@ -255,8 +256,8 @@ const _v1AttachmentColumns = {
   'original_name',
 };
 
-/// 附件表补上图片用的列：原始网址、说明、房间、是否封面。
-void _v2(Database db) {
+/// 附件表补上建表之后新增的列。
+void _addAttachmentColumns(Database db) {
   final have = {
     for (final row in db.select('PRAGMA table_info(attachment)'))
       row['name'] as String,
@@ -268,7 +269,11 @@ void _v2(Database db) {
 }
 
 /// 按顺序排列的迁移；第 n 项把数据库从版本 n 升到 n+1。
-const List<void Function(Database db)> migrations = [_v1, _v2];
+const List<void Function(Database db)> migrations = [
+  _v1,
+  _addAttachmentColumns,
+  _addAttachmentColumns,
+];
 
 /// 当前的数据库版本。
 int get schemaVersion => migrations.length;

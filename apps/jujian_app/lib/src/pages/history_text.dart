@@ -318,6 +318,13 @@ List<String> describeBatch(ChangeBatch batch, RecordLookup lookup) {
         );
       case (EntityType.attachment, 'path'):
         say(SHistory.imageSaved);
+      case (EntityType.attachment, 'perceptual_hash'):
+        // 和保存到本地记在同一批里时不单独写一行。
+        if (!entries.any(
+          (o) => o.entityId == e.entityId && o.field == 'path',
+        )) {
+          say(SHistory.imageHashed);
+        }
       case (EntityType.attachment, 'is_cover'):
         say(e.newValue == true ? SHistory.coverSet : SHistory.coverUnset);
       case (EntityType.attachment, 'owner_id'):

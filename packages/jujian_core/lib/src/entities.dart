@@ -1160,6 +1160,7 @@ class Attachment extends Entity {
     required this.ownerId,
     this.path,
     this.contentHash,
+    this.perceptualHash,
     this.mediaType,
     this.originalName,
     this.sourceUrl,
@@ -1179,6 +1180,7 @@ class Attachment extends Entity {
       ownerId: r.str('owner_id'),
       path: r.strOrNull('path'),
       contentHash: r.strOrNull('content_hash'),
+      perceptualHash: r.strOrNull('perceptual_hash'),
       mediaType: r.strOrNull('media_type'),
       originalName: r.strOrNull('original_name'),
       sourceUrl: r.strOrNull('source_url'),
@@ -1195,6 +1197,9 @@ class Attachment extends Entity {
   /// 相对于应用数据目录的路径。文件还没有保存到本地时为空。
   final String? path;
   final String? contentHash;
+
+  /// 图片的感知哈希，用来认出相同的照片。
+  final String? perceptualHash;
   final String? mediaType;
   final String? originalName;
 
@@ -1226,6 +1231,7 @@ class Attachment extends Entity {
     'owner_id': ownerId,
     'path': path,
     'content_hash': contentHash,
+    'perceptual_hash': perceptualHash,
     'media_type': mediaType,
     'original_name': originalName,
     'source_url': sourceUrl,
