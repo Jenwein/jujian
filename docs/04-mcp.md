@@ -91,18 +91,23 @@ claude mcp add --transport http jujian http://127.0.0.1:17800/mcp --header "Auth
 
 ### 数据源
 
-这组工具随数据源功能提供（见[版本路线](07-roadmap.md)）。
+这组工具让 AI 客户端通过用户已启用的数据源搜房。
 
 | 工具 | 作用 | 主要参数 |
 |---|---|---|
-| `list_sources` | 列出已启用的数据源、覆盖城市和登录状态 | 无 |
-| `get_source_capabilities` | 某数据源在某城市支持的搜索条件 | `source_id`、`city_code` |
-| `search_sources` | 按条件搜索，返回候选 | `source_id`、`query`、`page` |
-| `save_candidate` | 把候选收藏为房源 | `project_id`、`candidate_id` |
+| `list_sources` | 列出已启用的数据源、覆盖城市、能不能解析链接和检查是否在租，以及登录状态 | 无 |
+| `get_source_capabilities` | 某数据源在某城市支持的搜索条件和排序方式 | `source_id`、`city_code` |
+| `search_sources` | 按条件搜索，返回候选 | `source_id`、`city_code`，可选 `filters`、`sort`、`page` |
 | `resolve_url` | 用匹配的数据源把链接解析成候选 | `url` |
-| `check_availability` | 检查房源是否还在出租并更新记录 | `listing_id` |
+| `save_candidate` | 把候选收藏为房源 | `project_id`、`candidate_id` |
+| `check_availability` | 向房源来自的数据源检查它是否还在出租，并更新记录 | `listing_id` |
 
-数据源需要登录或人机验证时，工具返回对应的错误，并说明需要用户在居见应用里完成操作。
+- 候选是临时的，不在房源库里，和应用搜索页里的候选是同一批；`candidate_id` 在应用关闭之前有效，候选太多时最早的先失效。
+- 候选的内容全部来自平台，放在 `external_content` 下。已经收藏过的候选带 `saved_listing_id`。
+- `filters` 是条件名到取值的对应，写法由 `get_source_capabilities` 给出：文字条件填文字，范围条件填 `{min, max}`（月租以分为单位），选项条件填选项的取值，可以填一组。数据源不支持的条件被忽略。
+- `save_candidate` 先向数据源取完整信息再入库，流程和应用里收藏一样：与已有房源“确定”是同一套时并入那一套；“很可能”和“有迹象”的在结果的 `possible_duplicates` 里列出依据。发布者记为联系人，平台上的图片由应用随后保存到本地。写入的 `actor` 是 AI 客户端，结果里有 `batch_id`。
+- `check_availability` 只对从已启用的数据源收藏的房源有效。数据源回答在租或已下架时更新记录并返回 `batch_id`；没法确定时不改记录。
+- 数据源需要登录或人机验证时，工具不打开登录和验证的窗口，返回带 `NEED_LOGIN` 或 `NEED_VERIFICATION` 的错误，并说明需要用户在居见应用里完成操作。其他失败返回数据源的错误代码和说明。
 
 ## 提示词模板
 

@@ -62,7 +62,7 @@ jujian/
 
 - `jujian_core` 是纯 Dart 包，不依赖 Flutter、数据库和网络。
 - `jujian_store` 依赖 `jujian_core`。
-- `jujian_mcp` 依赖 `jujian_core` 和 `jujian_store`，只通过 `Workbench` 读写数据。
+- `jujian_mcp` 依赖 `jujian_core`、`jujian_store` 和 `jujian_source_runtime`，只通过 `Workbench` 读写数据，只通过 `SourceHub` 使用数据源。
 - `jujian_source_runtime`、`jujian_ai` 依赖 `jujian_core`，通过接口使用存储。
 - `jujian_app` 装配全部包。
 - 界面不直接访问数据库，一律经过核心和存储提供的接口。

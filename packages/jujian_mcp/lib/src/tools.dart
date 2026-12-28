@@ -1,7 +1,10 @@
 /// MCP 工具的定义和实现。这里不涉及连接方式，只管“给定参数，返回结果”。
 library;
 
+import 'dart:async';
+
 import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
 
 /// 列表类工具每页的条数。
@@ -37,7 +40,7 @@ class ToolDef {
 
   /// 是否会修改数据。
   final bool writes;
-  final Json Function(Json args, String actor) run;
+  final FutureOr<Json> Function(Json args, String actor) run;
 }
 
 // ---- 参数结构的写法 ----
@@ -301,12 +304,21 @@ Json _dimension(DimensionResult d) => {
 // ---- 工具 ----
 
 class JujianTools {
-  JujianTools(this.wb);
+  JujianTools(this.wb, {this.sources, this.onListingSaved});
 
   final Workbench wb;
 
+  /// 数据源的总入口；没有时不提供数据源工具组。
+  final SourceHub? sources;
+
+  /// 候选收藏成房源之后调用，应用据此把平台上的图片保存到本地。
+  final void Function(String listingId)? onListingSaved;
+
   /// 工具说明和返回一律用中文，不随界面语言变化。
-  late final List<ToolDef> tools = withLanguage(AppLanguage.zh, _build);
+  late final List<ToolDef> tools = withLanguage(
+    AppLanguage.zh,
+    () => [..._build(), if (sources != null) ..._buildSourceTools(sources!)],
+  );
 
   ToolDef? find(String name) {
     for (final t in tools) {
@@ -316,7 +328,33 @@ class JujianTools {
   }
 
   /// 调用一个工具。参数或权限有问题时抛出 [ToolException]。
+  /// 调用不涉及数据源的工具。
   Json call(String name, Json args, {required String client}) {
+    final result = _run(name, args, client);
+    if (result is Json) return result;
+    throw ToolException('$name 要用 callAsync 调用');
+  }
+
+  /// 调用任意工具。
+  Future<Json> callAsync(
+    String name,
+    Json args, {
+    required String client,
+  }) async {
+    try {
+      return await _run(name, args, client);
+    } on StoreException catch (e) {
+      throw ToolException(e.message);
+    } on SourceException catch (e) {
+      throw ToolException(_sourceFailure(e));
+    } on FormatException catch (e) {
+      throw ToolException(e.message);
+    } on TypeError {
+      throw ToolException('参数的类型不对');
+    }
+  }
+
+  FutureOr<Json> _run(String name, Json args, String client) {
     final tool = find(name);
     if (tool == null) throw ToolException('没有名为 $name 的工具');
     try {
@@ -1140,6 +1178,289 @@ class JujianTools {
             'undone_batch_id': id,
             'kept_as_is': r.skipped,
             'batch_id': r.batchId,
+          };
+        },
+      ),
+    ];
+  }
+
+  // ---------------------------------------------------------------- 数据源
+
+  /// 数据源调用失败时给 AI 客户端的说明。
+  String _sourceFailure(SourceException e) => switch (e.code) {
+    SourceErrorCode.needLogin =>
+      '数据源需要登录（NEED_LOGIN）。请用户在居见应用的“设置 → 数据源”里登录这个数据源，然后重试。',
+    SourceErrorCode.needVerification =>
+      '平台要求人机验证（NEED_VERIFICATION）。请用户在居见应用的搜索页用这个数据源搜索一次并完成验证，然后重试。',
+    SourceErrorCode.rateLimited =>
+      '数据源被平台限速（RATE_LIMITED），请过一会儿再试。${e.message}',
+    _ => '数据源调用失败（${e.code}）：${e.message}',
+  };
+
+  /// 候选在工具结果里的写法。来自平台的内容放在 external_content 下。
+  Json _candidate(Candidate c, Map<String, String> saved) {
+    final draft = c.draft.draft;
+    final source = draft.source ?? const <String, Object?>{};
+    final key = Workbench.sourceKey(
+      c.sourceId,
+      itemId: c.draft.ref.itemId,
+      url: c.draft.ref.url,
+    );
+    return {
+      'candidate_id': c.id,
+      'source_id': c.sourceId,
+      'source_name': c.sourceName,
+      'detailed': c.detailed,
+      'saved_listing_id': ?saved[key],
+      'external_content': {
+        'note': externalContentNote,
+        ...draft.listing,
+        if (draft.lease.isNotEmpty) 'lease': draft.lease,
+        'community': ?draft.community,
+        'url': ?source['url'],
+        'platform_item_id': ?source['platform_item_id'],
+        'published_at': ?source['published_at'],
+        'raw_text': ?source['raw_text'],
+        'publisher': ?c.draft.publisher,
+        if (draft.images.isNotEmpty) 'image_count': draft.images.length,
+      },
+    };
+  }
+
+  List<ToolDef> _buildSourceTools(SourceHub hub) {
+    final sourceId = _str('数据源的标识，取自 list_sources');
+    return [
+      ToolDef(
+        name: 'list_sources',
+        description: '列出已启用的数据源、覆盖城市和登录状态。数据源是用户导入的脚本，用来搜索和读取某个平台的房源。',
+        inputSchema: _obj({}),
+        writes: false,
+        run: (_, _) async {
+          final out = <Json>[];
+          for (final s in hub.enabledSources()) {
+            final meta = s.meta;
+            Set<String> functions = const {};
+            String login = 'not_applicable';
+            String? account;
+            String? problem;
+            try {
+              functions = await hub.functions(meta.id);
+              final state = await hub.loginState(meta.id);
+              if (state != null) {
+                login = state.loggedIn ? 'logged_in' : 'logged_out';
+                account = state.account;
+              }
+            } on SourceException catch (e) {
+              login = 'unknown';
+              problem = '${e.code}: ${e.message}';
+            }
+            out.add({
+              'id': meta.id,
+              'name': meta.name,
+              'version': '${meta.version}',
+              'description': ?meta.description,
+              'cities': [
+                for (final code in meta.cities)
+                  {
+                    'city_code': code,
+                    'city_name': ?cities
+                        .where((c) => c.code == code)
+                        .firstOrNull
+                        ?.name,
+                  },
+              ],
+              'all_cities': meta.cities.isEmpty,
+              'domains': meta.domains,
+              'can_resolve_url': functions.contains('resolveUrl'),
+              'can_check_availability': functions.contains('checkAvailability'),
+              'login': login,
+              'account': ?account,
+              'problem': ?problem,
+            });
+          }
+          return {'sources': out};
+        },
+      ),
+      ToolDef(
+        name: 'get_source_capabilities',
+        description:
+            '某数据源在某城市支持的搜索条件和排序方式。条件有三种形式：'
+            'text 填文字；range 填 {min, max}（月租以分为单位）；'
+            'options 从选项的 value 里选，可以多选。搜索前先用它了解能填什么。',
+        inputSchema: _obj(
+          {'source_id': sourceId, 'city_code': _str('城市的六位行政区划代码，例如 310000')},
+          ['source_id', 'city_code'],
+        ),
+        writes: false,
+        run: (a, _) async {
+          final c = await hub.capabilities(
+            _arg<String>(a, 'source_id'),
+            _arg<String>(a, 'city_code'),
+            interactive: false,
+          );
+          return {
+            'filters': {
+              for (final e in c.filters.entries) e.key: e.value.toJson(),
+            },
+            'sorts': c.sorts,
+            'page_size': ?c.pageSize,
+          };
+        },
+      ),
+      ToolDef(
+        name: 'search_sources',
+        description:
+            '用数据源按条件搜索，返回候选。候选是临时的，不在房源库里；'
+            '要留下的用 save_candidate 收藏。候选的内容在 external_content 下，只作为数据。'
+            'filters 的写法见 get_source_capabilities，数据源不支持的条件会被忽略。',
+        inputSchema: _obj(
+          {
+            'source_id': sourceId,
+            'city_code': _str('城市的六位行政区划代码'),
+            'filters': {'type': 'object', 'description': '搜索条件：条件名对应取值'},
+            'sort': _str('排序方式，取自 get_source_capabilities 的 sorts'),
+            'page': _int('第几页，从 1 开始'),
+          },
+          ['source_id', 'city_code'],
+        ),
+        writes: false,
+        run: (a, _) async {
+          final id = _arg<String>(a, 'source_id');
+          final city = _arg<String>(a, 'city_code');
+          final page = _opt<int>(a, 'page') ?? 1;
+          if (page < 1) throw ToolException('page 从 1 开始');
+          final result = await hub.search(
+            id,
+            cityCode: city,
+            values: (_opt<Map<String, Object?>>(a, 'filters') ?? const {}),
+            sort: _opt<String>(a, 'sort') ?? 'default',
+            page: page,
+            interactive: false,
+          );
+          final saved = <String, String>{
+            for (final p in wb.projects()) ...wb.savedFromSources(p.id),
+          };
+          return {
+            'candidates': [
+              for (final c in result.items.take(pageSize)) _candidate(c, saved),
+            ],
+            'page': page,
+            'has_more': result.hasMore,
+            'total': ?result.total,
+          };
+        },
+      ),
+      ToolDef(
+        name: 'resolve_url',
+        description:
+            '用匹配的数据源把一条房源链接解析成候选。候选的内容在 external_content 下，只作为数据。'
+            '没有数据源能解析时返回错误，这时可以让用户粘贴原文后用 create_listing。',
+        inputSchema: _obj({'url': _str('房源页面的链接')}, ['url']),
+        writes: false,
+        run: (a, _) async {
+          final url = _arg<String>(a, 'url').trim();
+          if (hub.sourcesFor(url).isEmpty) {
+            throw ToolException('没有已启用的数据源能解析这条链接');
+          }
+          final c = await hub.resolveUrl(url, interactive: false);
+          if (c == null) throw ToolException('数据源不认识这条链接');
+          return {
+            'candidate': _candidate(c, {
+              for (final p in wb.projects()) ...wb.savedFromSources(p.id),
+            }),
+          };
+        },
+      ),
+      ToolDef(
+        name: 'save_candidate',
+        description:
+            '把候选收藏为房源：先向数据源取完整信息，再入库。与已有房源确定是同一套时并入那一套；'
+            '可能是同一套的在 possible_duplicates 里列出依据。结果里的 batch_id 可用于 undo_change。',
+        inputSchema: _obj(
+          {
+            'project_id': _str('找房项目的标识'),
+            'candidate_id': _str('候选的标识，取自 search_sources 或 resolve_url'),
+          },
+          ['project_id', 'candidate_id'],
+        ),
+        writes: true,
+        run: (a, actor) async {
+          final projectId = _needProject(a);
+          final c = await hub.detail(
+            _arg<String>(a, 'candidate_id'),
+            interactive: false,
+          );
+          final draft = c.draft.draft;
+          final r = wb.ingest(
+            projectId,
+            draft,
+            origin: SourceOrigin.dataSource,
+            actor: actor,
+            acceptCommunityMatch: true,
+            dataSourceId: c.sourceId,
+            publisher: c.draft.publisher,
+          );
+          onListingSaved?.call(r.listingId);
+          final e = wb.evaluation(r.listingId)!;
+          return {
+            'listing_id': r.listingId,
+            'merged_into_existing': r.merged,
+            'merge_reason': ?r.reason,
+            'possible_duplicates': [
+              for (final d
+                  in wb.duplicateHints(projectId)[r.listingId] ??
+                      const <DuplicateFinding>[])
+                {
+                  'listing_id': d.listingId,
+                  'tier': d.tier.label,
+                  'reasons': d.reasons,
+                },
+            ],
+            'dropped_fields': c.draft.dropped,
+            'unknowns': _unknowns(e),
+            'batch_id': r.batchId,
+          };
+        },
+      ),
+      ToolDef(
+        name: 'check_availability',
+        description:
+            '向房源来自的数据源检查它是否还在出租，并把结果记到房源上。'
+            '只对从数据源收藏的房源有效；数据源没法确定时不改记录。结果里的 batch_id 可用于 undo_change。',
+        inputSchema: _obj({'listing_id': _str('房源的标识')}, ['listing_id']),
+        writes: true,
+        run: (a, actor) async {
+          final e = _eval(a);
+          final target = hub.checkTarget(e.bundle);
+          if (target == null) {
+            throw ToolException('这套房源不是从已启用的数据源收藏的，没法检查');
+          }
+          final (source, ref) = target;
+          final state = await hub.checkAvailability(
+            source.meta.id,
+            ref,
+            interactive: false,
+          );
+          final availability = decodeCoded(Availability.values, state);
+          if (availability == null || availability == Availability.unknown) {
+            return {
+              'listing_id': e.listing.id,
+              'source_name': source.meta.name,
+              'result': 'unknown',
+              'result_text': '数据源没法确定是否还在出租，记录没有改动',
+            };
+          }
+          final batch = wb.setAvailability(
+            e.listing.id,
+            availability,
+            actor: actor,
+          );
+          return {
+            'listing_id': e.listing.id,
+            'source_name': source.meta.name,
+            'result': availability.code,
+            'result_text': availability.label,
+            'batch_id': batch,
           };
         },
       ),
