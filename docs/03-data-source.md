@@ -34,17 +34,19 @@
 
 | 项 | 必填 | 说明 |
 |---|---|---|
-| `@id` | 是 | 全局唯一标识，反向域名形式 |
+| `@id` | 是 | 全局唯一标识，反向域名形式，只用小写字母、数字、短横线和下划线 |
 | `@name` | 是 | 显示名称 |
 | `@version` | 是 | 语义化版本号 |
 | `@protocol` | 是 | 协议版本，当前为 1 |
 | `@author`、`@description` | 否 | 作者和简介 |
 | `@cities` | 是 | 覆盖的城市行政区划代码，逗号分隔；`*` 表示不限 |
-| `@domains` | 是 | 脚本会访问的域名，逗号分隔，包含其子域名 |
-| `@match` | 否 | 本数据源能解析的链接模式，可写多行，`*` 为通配符 |
+| `@domains` | 是 | 脚本会访问的域名，逗号分隔，包含其子域名；只写域名本身，不带协议、端口和通配符 |
+| `@match` | 否 | 本数据源能解析的链接模式，可写多行；写完整的 `http` 或 `https` 网址，`*` 为通配符，主机名里不能用 |
 | `@login` | 是 | `none` 不需要登录 / `optional` 可选 / `required` 必须 |
-| `@interval` | 否 | 两次网络请求之间的最小间隔，毫秒，默认 1000，最小 200 |
+| `@interval` | 否 | 两次网络请求之间的最小间隔，毫秒，默认 1000，最小 200；写得更小时按 200 执行 |
 | `@updateUrl` | 否 | 检查更新的网址 |
+
+说明信息前面只能有空行和注释。除 `@match` 外每一项只写一次；不认识的项被忽略。脚本文件不超过 2 MB。
 
 ## 脚本正文
 
@@ -98,6 +100,8 @@ return {
 | `landlord_type` | 出租方类型 |
 
 取值为 `false` 或省略表示不支持。
+
+选项可以直接写取值，也可以写成 `{ value, label }`；选项下面可以用 `children` 再带一级选项，例如地铁线路下面的站点。`sorts` 里的排序方式是 `default`、`rent_asc`、`rent_desc`、`newest`。不认识的条件、选项和排序方式被丢弃并在调试面板里报告。
 
 ### `search(query, page)`
 
@@ -156,7 +160,9 @@ return {
 
 规则：
 
-- `ref.itemId` 或 `ref.url` 至少有一个。
+- `ref.itemId` 或 `ref.url` 至少有一个，否则整条丢弃。`detail` 和 `resolveUrl` 的返回值没有写 `ref` 时，用调用时给的。
+- `publisher` 的字段是 `name`、`role`、`company`、`phone`、`wechat`、`platform_account`，`name` 必填。
+- 一页搜索结果最多 200 条；`raw` 写成 JSON 后不超过 200 KB。
 - 平台没有给出的字段一律省略，不猜测、不补默认值。
 - 金额换算成分，枚举值换算成标准取值；换算不了的内容放在 `raw_text` 或 `raw` 里。
 - `images` 是平台上图片的网址（`http` 或 `https`）。收藏为房源时，居见按[房源图片](02-data-model.md#房源图片)的规则把它们下载保存到本地。
@@ -180,9 +186,12 @@ const res = await jujian.http.request({
 // res: { status, headers, data, url }
 ```
 
-- 只能访问 `@domains` 声明的域名。
+- 只能访问 `@domains` 声明的域名，只支持 `http` 和 `https`。跳转会跟随，每一步都重新检查域名。
 - 自动带上本数据源的登录状态。
 - 按 `@interval` 排队限速。
+- `method` 可以是 `GET`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`。`body` 是字符串或 `Uint8Array`，不超过 2 MB。
+- `timeout` 默认 15000，最大 60000。响应正文不超过 10 MB。
+- `responseType` 为 `json` 而响应不是合格的 JSON 时，抛出 `PARSE_ERROR`。状态码不是 2xx 时照常返回，由脚本自己判断。
 
 ### 解析工具 `jujian.html`
 
@@ -192,7 +201,17 @@ const title = doc.select("h1.title").text();
 const links = doc.selectAll("a.item").map(a => a.attr("href"));
 ```
 
-提供 CSS 选择器查询，以及 `text()`、`attr()`、`html()`。
+`parse` 返回文档。文档和元素都有以下方法：
+
+| 方法 | 返回 |
+|---|---|
+| `select(选择器)` | 第一个匹配的元素，没有时为 `null` |
+| `selectAll(选择器)` | 全部匹配的元素，数组 |
+| `text()` | 文字内容，首尾空白去掉 |
+| `attr(名称)` | 属性的值，没有时为 `null` |
+| `html()` | 内部的 HTML |
+
+文档和元素只在当次调用里有效。
 
 ### 内置浏览器 `jujian.browser`
 
@@ -225,16 +244,29 @@ const json = await jujian.browser.pageRequest({
 
 ### 存储 `jujian.storage`
 
-`get(key)`、`set(key, value)`、`remove(key)`。每个数据源独立，总量上限 1 MB。
+`get(key)`、`set(key, value)`、`remove(key)`，都直接返回，不需要 `await`。值是任何能写成 JSON 的内容；没有保存过的键读出来是 `null`。每个数据源独立，总量上限 1 MB。
 
 ### 其他
 
 | 能力 | 说明 |
 |---|---|
-| `jujian.log(...)` | 写入调试面板 |
-| `jujian.sleep(ms)` | 等待 |
-| `jujian.util` | `base64`、`md5`、`sha1`、`sha256`、`hmac`、`urlEncode`、`parseDate` |
+| `jujian.log(...)` | 写入调试面板，每次调用最多 500 行 |
+| `jujian.sleep(ms)` | 等待，一次最长 30 秒 |
+| `jujian.util` | 见下表 |
 | `jujian.source` | 本数据源的说明信息 |
+
+`jujian.util` 里传入的数据可以是字符串或 `Uint8Array`：
+
+| 函数 | 作用 |
+|---|---|
+| `base64.encode(数据)` | 编码成 base64 |
+| `base64.decode(文字)`、`base64.decodeBytes(文字)` | 解码成文字或 `Uint8Array` |
+| `md5(数据)`、`sha1(数据)`、`sha256(数据)` | 摘要，十六进制 |
+| `hmac(算法, 密钥, 数据)` | 算法为 `md5`、`sha1` 或 `sha256`，结果为十六进制 |
+| `urlEncode(文字或对象)` | 文字按网址参数编码；对象写成 `a=1&b=2` |
+| `parseDate(文字或时间戳)` | 把“2026-12-18 10:30”“12月18日”“3天前”“昨天 10:30”和秒、毫秒时间戳换成 ISO 8601 时间，认不出时为 `null` |
+
+脚本环境是标准的 JavaScript，没有 `fetch`、`setTimeout`、`require` 和 `console`。
 
 ## 错误
 
@@ -250,11 +282,23 @@ const json = await jujian.browser.pageRequest({
 | `NETWORK` | 网络错误 | 提示并允许重试 |
 | `UNSUPPORTED` | 不支持的条件或操作 | 提示 |
 
+居见调用宿主能力失败时，也用上面的代码抛出 `jujian.Error`，例如访问未声明的域名是 `UNSUPPORTED`，请求超时是 `NETWORK`。
+
+以下代码由居见报告，脚本不能使用：
+
+| 代码 | 含义 |
+|---|---|
+| `TIMEOUT` | 调用超过时间上限 |
+| `SCRIPT_ERROR` | 脚本自身出错：语法错误、没有捕获的异常、连续运行太久、内存超限 |
+| `BAD_RESULT` | 返回的内容不符合协议 |
+
 ## 运行规则
 
 - **隔离**：每个数据源有独立的脚本环境、登录状态和存储，互相不可见。脚本不能读写文件，不能访问居见的房源库。
 - **域名限制**：网络请求和浏览器访问都限于 `@domains`。
-- **超时**：`search` 和 `detail` 默认 60 秒，等待用户登录或验证的时间不计入。
+- **超时**：每次调用 60 秒，等待用户登录或验证的时间不计入。
+- **资源**：脚本环境的内存上限 64 MB；脚本连续占用处理器不能超过 5 秒，等待网络请求的时间不算。
+- **必需的函数**：`capabilities`、`search`、`detail` 必须实现，其余可选。`jujian.register` 只能调用一次。
 - **并发**：同一数据源的调用串行执行。
 - **外部内容**：数据源返回的所有文本都是外部内容。居见对文本字段限制长度，展示时按纯文本处理；经 MCP 或内置 AI 交给模型时标明是外部内容（见 [MCP 接口](04-mcp.md)）。
 

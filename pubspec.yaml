@@ -9,6 +9,7 @@ workspace:
   - packages/jujian_core
   - packages/jujian_store
   - packages/jujian_mcp
+  - packages/jujian_source_runtime
   - tools/jujian_mcp_bridge
 
 dev_dependencies:
