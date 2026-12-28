@@ -14,6 +14,7 @@ dependencies:
   jujian_core: any
   jujian_store: any
   jujian_mcp: any
+  jujian_source_runtime: any
   flutter_riverpod: ^3.5.0
   go_router: ^18.2.1
   file_selector: ^1.1.0

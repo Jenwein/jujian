@@ -56,6 +56,37 @@ void main() {
       expect(ab.claims.single.origin, ClaimOrigin.ai);
     });
 
+    test('数据源的房源入库：记下数据源和发布者，再来一条时沿用同一个联系人', () {
+      final f = Fixture();
+      final draft = normalizeDraft({
+        ...sampleListing,
+        'source': {'platform': '示例', 'platform_item_id': '1'},
+      });
+      final r = f.wb.ingest(
+        f.projectId,
+        draft,
+        origin: SourceOrigin.dataSource,
+        dataSourceId: 'com.example.demo',
+        publisher: {'name': '张先生', 'role': 'agent', 'company': '某门店'},
+      );
+      var b = f.wb.bundle(r.listingId)!;
+      expect(b.sources.single.dataSourceId, 'com.example.demo');
+      expect(b.contacts.single.name, '张先生');
+      expect(b.sources.single.publisherContactId, b.contacts.single.id);
+
+      f.wb.ingest(
+        f.projectId,
+        draft,
+        origin: SourceOrigin.dataSource,
+        dataSourceId: 'com.example.demo',
+        publisher: {'name': '张先生'},
+      );
+      b = f.wb.bundle(r.listingId)!;
+      expect(b.sources, hasLength(2));
+      expect(b.contacts, hasLength(1));
+      expect(b.sources.last.publisherContactId, b.contacts.single.id);
+    });
+
     test('小区叫法相近时，确认是同一个才提示可能是同一套', () {
       final f = Fixture();
       Map<String, Object?> raw(String community) => {

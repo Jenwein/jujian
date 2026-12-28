@@ -220,6 +220,8 @@ interface SourceImplementation {
   resolveUrl?(url: string): Promise<ListingDraft | null> | ListingDraft | null;
   checkAvailability?(ref: SourceRef): Promise<AvailabilityResult> | AvailabilityResult;
   checkLogin?(): Promise<LoginResult> | LoginResult;
+  /** 打开登录窗口让用户登录，返回是否登录成功。 */
+  login?(): Promise<boolean> | boolean;
 }
 
 interface AvailabilityResult { state: "available" | "gone" | "unknown" }

@@ -78,4 +78,7 @@ abstract interface class BrowserHost {
 
   /// 把后台页面显示出来让用户完成人机验证。完成返回真，用户关掉返回假。
   Future<bool> verify(String sourceId, {required bool Function(Uri url) allow});
+
+  /// 清除 [sourceId] 在内置浏览器里的登录状态和缓存。
+  Future<void> clearData(String sourceId);
 }

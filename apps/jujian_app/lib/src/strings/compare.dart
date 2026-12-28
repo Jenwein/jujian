@@ -27,12 +27,14 @@ abstract final class SSearch {
     'A data source is a script that tells Jujian how to search a rental platform, read listing details and check whether a home is still available.',
   );
   static String get how => tr(
-    '启用数据源之后，可以在这一页按城市和条件搜索，并把看中的候选收藏进房源库。',
-    'Once a data source is enabled, you can search here by city and conditions and save candidates to Listings.',
+    '在设置里导入并启用数据源之后，可以在这一页按城市和条件搜索，并把看中的候选收藏进房源库。',
+    'Once a data source is imported and enabled in Settings, you can search here by city and conditions and save candidates to Listings.',
   );
   static String get now => tr(
-    '现在可以在房源库里手动填写、粘贴文字或导入文件来添加房源。',
-    'For now, add listings from the Listings page by hand, by pasting text or by importing a file.',
+    '没有数据源时，可以在房源库里手动填写、粘贴文字或导入文件来添加房源。',
+    'Without a data source, add listings from the Listings page by hand, by pasting text or by importing a file.',
   );
   static String get goLibrary => tr('去房源库', 'Go to Listings');
+  static String get goSettings =>
+      tr('去设置里导入数据源', 'Import a data source in Settings');
 }

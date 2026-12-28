@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:jujian_mcp/jujian_mcp.dart';
+import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:path/path.dart' as p;
 
@@ -150,7 +151,14 @@ class AppServices {
     required this.settings,
     required SecretStore secrets,
     ImageFetch? fetchImage,
+    HttpTransport? sourceHttp,
+    BrowserHost? browser,
   }) : workbench = Workbench(store) {
+    sources = SourceHub(
+      directory: Directory(p.join(data.root.path, 'sources')),
+      http: sourceHttp,
+      browser: browser,
+    );
     mcp = McpController(workbench, settings, secrets);
     images = ImageSaver(workbench, data, fetch: fetchImage);
   }
@@ -160,6 +168,8 @@ class AppServices {
     Directory root, {
     SecretStore? secrets,
     ImageFetch? fetchImage,
+    HttpTransport? sourceHttp,
+    BrowserHost? browser,
   }) {
     final data = DataDirectory(root)..ensure();
     return AppServices(
@@ -168,6 +178,8 @@ class AppServices {
       settings: AppSettings(File(p.join(root.path, 'settings.json'))),
       secrets: secrets ?? SystemSecretStore(),
       fetchImage: fetchImage,
+      sourceHttp: sourceHttp,
+      browser: browser,
     );
   }
 
@@ -176,6 +188,9 @@ class AppServices {
   final Workbench workbench;
   final AppSettings settings;
   late final McpController mcp;
+
+  /// 数据源：已导入的脚本、搜索和候选。
+  late final SourceHub sources;
 
   /// 把平台上的图片保存到本地。
   late final ImageSaver images;
@@ -191,6 +206,7 @@ class AppServices {
 
   Future<void> dispose() async {
     await mcp.dispose();
+    await sources.dispose();
     images.dispose();
     store.close();
   }
@@ -397,6 +413,39 @@ List<SystemFont> usableFonts(List<SystemFont> fonts) {
   ];
   return kept.isEmpty ? fonts : kept;
 }
+
+/// 数据源的清单或状态每变一次加一。
+class SourceRevision extends Notifier<int> {
+  @override
+  int build() {
+    final sub = ref
+        .watch(servicesProvider)
+        .sources
+        .changes
+        .listen((_) => state = state + 1);
+    ref.onDispose(sub.cancel);
+    return 0;
+  }
+}
+
+final sourceRevisionProvider = NotifierProvider<SourceRevision, int>(
+  SourceRevision.new,
+);
+
+/// 全部已导入的数据源。
+final sourcesProvider = Provider<List<InstalledSource>>((ref) {
+  ref.watch(sourceRevisionProvider);
+  return ref.watch(servicesProvider).sources.sources();
+});
+
+/// 当前项目里已经从数据源收藏的房源，键的写法见 [Workbench.sourceKey]。
+final savedFromSourcesProvider = Provider<Map<String, String>>((ref) {
+  ref.watch(revisionProvider);
+  final id = ref.watch(currentProjectIdProvider);
+  return id == null
+      ? const {}
+      : ref.watch(workbenchProvider).savedFromSources(id);
+});
 
 final mcpStateProvider = StreamProvider<McpState>((ref) async* {
   final mcp = ref.watch(servicesProvider).mcp;

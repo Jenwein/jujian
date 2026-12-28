@@ -188,6 +188,9 @@ Future<int> _run(
             !functions.contains('checkLogin')) {
           err.writeln('提醒：@login 不是 none 但没有实现 checkLogin，居见显示不了登录状态');
         }
+        if (meta.login != SourceLogin.none && !functions.contains('login')) {
+          err.writeln('提醒：@login 不是 none 但没有实现 login，用户没有办法登录');
+        }
       case 'capabilities':
         final c = await session.capabilities(city());
         out.writeln(_pretty.convert(c.toJson()));

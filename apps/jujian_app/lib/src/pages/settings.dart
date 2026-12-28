@@ -17,6 +17,7 @@ import '../strings/settings.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/field_input.dart';
+import 'settings_sources.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -28,8 +29,8 @@ class SettingsPage extends ConsumerWidget {
       children: const [
         SectionColumns(
           columns: [
-            [_AppearanceSection(), _DataSection()],
-            [_McpSection()],
+            [_AppearanceSection(), SourcesSection()],
+            [_McpSection(), _DataSection()],
           ],
         ),
       ],

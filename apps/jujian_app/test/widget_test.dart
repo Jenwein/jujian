@@ -11,6 +11,7 @@ import 'package:jujian_app/src/strings/detail.dart';
 import 'package:jujian_app/src/strings/listings.dart';
 import 'package:jujian_app/src/strings/needs.dart';
 import 'package:jujian_app/src/strings/settings.dart';
+import 'package:jujian_app/src/strings/sources.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -367,6 +368,46 @@ void main() {
     expect(find.text(SNeeds.groupBudget), findsNothing);
     expect(_services.workbench.context(id).project.budgetMax, 700000);
     expect(_services.workbench.context(id).project.cityCode, '310000');
+  });
+
+  testWidgets('搜索页：没有数据源时说明怎么导入；导入后搜索并收藏候选', (tester) async {
+    final id = _seedProject();
+    await _start(tester);
+    await tester.tap(find.text(S.navSearch).first);
+    await tester.pumpAndSettle();
+    expect(find.text(SSearch.title), findsOneWidget);
+    expect(find.text(SSearch.goSettings), findsOneWidget);
+
+    final hub = _services.sources;
+    final script = File(
+      Directory.current.uri.resolve('../../sdk/examples/demo.js').toFilePath(),
+    ).readAsStringSync();
+    hub.install(hub.preview(script));
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(seconds: 2));
+      }
+    }
+
+    await settle();
+    expect(find.text(SSearch.title), findsNothing);
+    expect(find.text(SSrc.search), findsWidgets);
+    await tester.tap(find.widgetWithText(FilledButton, SSrc.search));
+    await settle();
+    expect(find.text(SSrc.from('示例数据源')), findsWidgets);
+    expect(find.text(SSrc.saved), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, SSrc.save).first);
+    await settle();
+    final bundles = _services.workbench.bundles(id);
+    expect(bundles, hasLength(1));
+    final source = bundles.single.sources.single;
+    expect(source.origin, SourceOrigin.dataSource);
+    expect(source.dataSourceId, 'com.example.demo');
+    expect(find.text(SSrc.saved), findsOneWidget);
   });
 
   testWidgets('窗口宽时需求页和设置页分栏，窄时排成一列', (tester) async {
