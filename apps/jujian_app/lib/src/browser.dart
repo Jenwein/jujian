@@ -318,11 +318,23 @@ $code
     final errors = <WebviewLoadError>[];
     final sub = page.view.onLoadError.listen(errors.add);
     try {
+      // 给窗口里原来的页面做个记号：带着记号的是上一个页面，新页面没有。
+      try {
+        await page.view.evaluateJavaScript('window.__jujianStale = true; 1');
+      } on PlatformException {
+        // 窗口里还没有页面。
+      }
       await page.view.launch(url.toString());
       _lastUrl[sourceId] = url.toString();
+      // 就绪时返回页面的网址。没有写 waitFor 时要连续两次停在同一个网址，
+      // 页面加载完又自己跳走的情况（例如跳去登录页）等它跳完。
+      final arrived =
+          '!window.__jujianStale && document.documentElement !== null && '
+          'location.href !== "about:blank"';
       final ready = waitFor == null
-          ? 'document.readyState === "complete" && location.href !== "about:blank"'
-          : 'document.querySelector(${jsonEncode(waitFor)}) !== null';
+          ? '($arrived && document.readyState === "complete") ? location.href : ""'
+          : '($arrived && document.querySelector(${jsonEncode(waitFor)}) !== null) ? location.href : ""';
+      String? settled;
       while (true) {
         if (page.closed) {
           throw SourceException(SourceErrorCode.network, SSrc.browserClosed);
@@ -337,9 +349,14 @@ $code
         try {
           ok = await page.view.evaluateJavaScript(ready);
         } on PlatformException {
-          ok = false;
+          ok = null;
         }
-        if (ok == true || ok == 'true') break;
+        if (ok is String && ok.isNotEmpty) {
+          if (waitFor != null || ok == settled) break;
+          settled = ok;
+        } else {
+          settled = null;
+        }
         if (watch.elapsed > timeout) {
           final now = page.view.navigationState.value.url;
           if (now != null) _lastUrl[sourceId] = now;
