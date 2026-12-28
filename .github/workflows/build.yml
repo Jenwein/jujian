@@ -36,3 +36,5 @@ jobs:
         run: dart run tool/verify.dart
       - name: 构建应用和转接程序
         run: dart run tool/build_app.dart ${{ matrix.platform }}
+      - name: 构建命令行工具
+        run: dart run tool/build_cli.dart

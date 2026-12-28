@@ -162,6 +162,8 @@ jujian/
 
 持续集成使用 GitHub Actions，在三个系统上运行测试并构建安装包。
 
+命令行工具 `jujian-source` 用 `dart run tool/build_cli.dart` 构建，产物在 `build/jujian-source/`：`bin/` 里是可执行文件，`lib/` 里是脚本引擎的动态库，两个目录一起分发。类型定义 `sdk/jujian-source.d.ts` 由 `jujian-source types` 生成，房源字段取自核心包的字段目录。
+
 ## 待验证事项
 
 | 事项 | 现状 | 验证时机 |
