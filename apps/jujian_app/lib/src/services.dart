@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import 'fonts.dart';
 import 'image_fetch.dart';
+import 'browser.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -206,6 +207,8 @@ class AppServices {
 
   Future<void> dispose() async {
     await mcp.dispose();
+    final browser = sources.browser;
+    if (browser is WebviewBrowserHost) await browser.dispose();
     await sources.dispose();
     images.dispose();
     store.close();

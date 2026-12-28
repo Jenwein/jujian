@@ -255,9 +255,13 @@ const json = await jujian.browser.pageRequest({
 });
 ```
 
+- 内置浏览器只加载数据源声明的域名里的页面。
+- `login` 的 `successWhen.urlMatches` 是一条网址模式，`*` 匹配任意一段字符；页面的网址符合时算登录成功，窗口自动关闭，返回 `true`。用户先关掉窗口时返回 `false`。没有写 `successWhen` 时，用户关掉窗口后返回 `true`，是否登录上由脚本自己判断。
+- `fetchPage` 没有写 `waitFor` 时等页面加载完；没有写 `evaluate` 时返回页面的 HTML。`evaluate` 是一个表达式，结果是 Promise 时等它完成，最后转成字符串返回。`timeout` 默认 30 秒。
+- `pageRequest` 返回 `{ status, data }`，`data` 是响应正文的文字。请求带上页面的登录状态。
 - 内置浏览器的登录状态与 `jujian.http` 共用，每个数据源独立。
 - 登录窗口显示的是平台自己的页面，用户直接向平台输入账号密码，脚本读取不到。
-- 平台要求人机验证时，脚本抛出 `NEED_VERIFICATION`，居见把后台页面显示出来，用户完成后脚本重试。
+- 平台要求人机验证时，脚本抛出 `NEED_VERIFICATION`，居见把后台页面最后停留的网址在一个显示出来的窗口里打开，用户完成验证后关掉窗口，居见把这次调用重试一次。
 
 ### 存储 `jujian.storage`
 
