@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,7 @@ import '../services.dart';
 import '../strings/common.dart';
 import '../strings/detail.dart';
 import '../strings/listings.dart';
+import '../strings/sources.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'detail_images.dart';
@@ -41,6 +43,7 @@ class DetailPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hints = ref.watch(duplicateHintsProvider)[listingId] ?? const [];
+    final checkable = _checkableSource(bundle, ref.watch(sourcesProvider));
 
     Future<void> setStatus(ListingStatus status) async {
       String? reason;
@@ -366,6 +369,18 @@ class DetailPage extends ConsumerWidget {
             eval: eval,
             onAvailability: (a) =>
                 runAction(context, () => wb.setAvailability(listingId, a)),
+            checkLabel: checkable == null
+                ? null
+                : SSrc.checkWith(checkable.$1.meta.name),
+            onCheck: checkable == null
+                ? null
+                : () => _checkAvailability(
+                    context,
+                    ref,
+                    listingId,
+                    checkable.$1,
+                    checkable.$2,
+                  ),
           ),
           ImagesSection(bundle: bundle),
           LayoutBuilder(
@@ -769,11 +784,75 @@ class _Risks extends ConsumerWidget {
     };
 
 /// 页面顶部的摘要：两个汇总数字、通勤、硬性条件结论和未知项数量。
+/// 这套房源能向哪个数据源检查是否还在出租：来源记录里记着数据源、
+/// 那个数据源现在启用着。没有时返回空。
+(InstalledSource, SourceRef)? _checkableSource(
+  ListingBundle bundle,
+  List<InstalledSource> sources,
+) {
+  for (final record in bundle.sources.reversed) {
+    final id = record.dataSourceId;
+    if (id == null) continue;
+    if (record.platformItemId == null && record.url == null) continue;
+    for (final s in sources) {
+      if (s.enabled && s.meta.id == id) {
+        return (s, SourceRef(itemId: record.platformItemId, url: record.url));
+      }
+    }
+  }
+  return null;
+}
+
+/// 向数据源检查是否还在出租，并把结果记到房源上。
+Future<void> _checkAvailability(
+  BuildContext context,
+  WidgetRef ref,
+  String listingId,
+  InstalledSource source,
+  SourceRef target,
+) async {
+  final hub = ref.read(servicesProvider).sources;
+  showMessage(context, SSrc.checking);
+  final String state;
+  try {
+    state = await hub.checkAvailability(source.meta.id, target);
+  } on SourceException catch (e) {
+    if (context.mounted) showMessage(context, SSrc.failure(e.code, e.message));
+    return;
+  }
+  if (!context.mounted) return;
+  final availability = decodeCoded(Availability.values, state);
+  if (availability == null || availability == Availability.unknown) {
+    showMessage(context, SSrc.checkUnknown);
+    return;
+  }
+  runAction(
+    context,
+    () => ref
+        .read(workbenchProvider)
+        .setAvailability(
+          listingId,
+          availability,
+          actor: Actor.dataSource(source.meta.id),
+        ),
+  );
+  showMessage(context, SSrc.checked(availability.label));
+}
+
 class _Summary extends StatelessWidget {
-  const _Summary({required this.eval, required this.onAvailability});
+  const _Summary({
+    required this.eval,
+    required this.onAvailability,
+    this.checkLabel,
+    this.onCheck,
+  });
 
   final ListingEval eval;
   final void Function(Availability availability) onAvailability;
+
+  /// 向数据源检查是否还在出租的按钮文字；不能检查时为空。
+  final String? checkLabel;
+  final VoidCallback? onCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -915,6 +994,16 @@ class _Summary extends StatelessWidget {
                     formatLocalDate(listing.availabilityCheckedAt!),
                   ),
                   style: muted,
+                ),
+              if (checkLabel != null)
+                TapArea(
+                  onTap: onCheck ?? () {},
+                  child: Text(
+                    checkLabel!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
                 ),
             ]),
             stat(SDetail.summaryUnknown, [

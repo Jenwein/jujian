@@ -124,7 +124,7 @@
 | `availability` | 是否还在出租 | `unknown` 还没确认是否在租 / `available` 在租 / `gone` 已下架 |
 | `availability_checked_at` | 上次确认是否在租的时间 | |
 
-是否还在出租由用户在房源详情页标记，AI 客户端也可以通过 MCP 标记。标为在租或已下架时，`availability_checked_at` 记为当时；改回还没确认时清空。
+是否还在出租由用户在房源详情页标记，AI 客户端也可以通过 MCP 标记；来自数据源的房源还可以向数据源检查，结果记在修改历史里，操作者是那个数据源。标为在租或已下架时，`availability_checked_at` 记为当时；改回还没确认时清空。
 
 ### 位置
 

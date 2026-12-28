@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -12,6 +13,7 @@ import 'package:path/path.dart' as p;
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/listings.dart';
+import '../strings/sources.dart';
 import '../widgets/common.dart';
 import 'listing_form.dart';
 
@@ -160,6 +162,78 @@ Future<IngestResult?> ingestWithConfirm(
   return r;
 }
 
+/// 把数据源给出的候选收进房源库：先取完整信息，再走和其他来源一样的入库流程。
+/// 返回入库后的房源编号；失败或用户取消时返回空。
+Future<String?> saveCandidate(
+  BuildContext context,
+  WidgetRef ref,
+  Candidate candidate,
+) async {
+  if (ref.read(currentProjectIdProvider) == null) {
+    showMessage(context, SSrc.noProject);
+    return null;
+  }
+  final hub = ref.read(servicesProvider).sources;
+  final Candidate full;
+  try {
+    full = await hub.detail(candidate.id);
+  } on SourceException catch (e) {
+    if (context.mounted) showMessage(context, SSrc.failure(e.code, e.message));
+    return null;
+  }
+  if (!context.mounted) return null;
+  final result = await ingestWithConfirm(
+    context,
+    ref,
+    full.draft.draft,
+    SourceOrigin.dataSource,
+    dataSourceId: full.sourceId,
+    publisher: full.draft.publisher,
+  );
+  if (result != null && context.mounted && !result.merged) {
+    showMessage(context, SSrc.savedDone(full.draft.draft.title));
+  }
+  return result?.listingId;
+}
+
+/// 用匹配的数据源解析粘贴的链接并入库。没有数据源能解析、或者解析失败时
+/// 返回空，由调用方改用手动填写；[handled] 为真表示用户已经看到结果。
+Future<({IngestResult? result, bool handled})> _resolvePasted(
+  BuildContext context,
+  WidgetRef ref,
+  String url,
+) async {
+  final hub = ref.read(servicesProvider).sources;
+  if (hub.sourcesFor(url).isEmpty) return (result: null, handled: false);
+  showMessage(context, SSrc.resolving);
+  final Candidate? candidate;
+  try {
+    candidate = await hub.resolveUrl(url);
+  } on SourceException catch (e) {
+    if (context.mounted) {
+      showMessage(context, SSrc.resolveFailed(SSrc.failure(e.code, e.message)));
+    }
+    return (result: null, handled: false);
+  }
+  if (!context.mounted) return (result: null, handled: true);
+  if (candidate == null) {
+    showMessage(context, SSrc.resolveNothing);
+    return (result: null, handled: false);
+  }
+  final result = await ingestWithConfirm(
+    context,
+    ref,
+    candidate.draft.draft,
+    SourceOrigin.dataSource,
+    dataSourceId: candidate.sourceId,
+    publisher: candidate.draft.publisher,
+  );
+  if (result != null && context.mounted && !result.merged) {
+    showMessage(context, SSrc.savedDone(candidate.draft.draft.title));
+  }
+  return (result: result, handled: true);
+}
+
 /// 打开空白表单并入库。[source] 是随房源保存的来源记录。
 Future<IngestResult?> createFromForm(
   BuildContext context,
@@ -226,6 +300,13 @@ Future<IngestResult?> createFromPaste(
     ),
   );
   if (text == null || !context.mounted) return null;
+  final url = _urlOnly.hasMatch(text)
+      ? text
+      : _urlInText.firstMatch(text)?.group(0);
+  if (url != null) {
+    final resolved = await _resolvePasted(context, ref, url);
+    if (resolved.handled || !context.mounted) return resolved.result;
+  }
   final source = <String, Object?>{
     if (_urlOnly.hasMatch(text))
       'url': text

@@ -65,40 +65,6 @@ String? savedListingOf(Map<String, String> saved, Candidate c) {
           : saved[Workbench.sourceKey(c.sourceId, url: ref.url)]);
 }
 
-/// 把候选收藏进房源库：先取完整信息，再走和其他来源一样的入库流程。
-/// 返回入库后的房源编号；失败或用户取消时返回空。
-Future<String?> saveCandidate(
-  BuildContext context,
-  WidgetRef ref,
-  Candidate candidate,
-) async {
-  if (ref.read(currentProjectIdProvider) == null) {
-    showMessage(context, SSrc.noProject);
-    return null;
-  }
-  final hub = ref.read(servicesProvider).sources;
-  final Candidate full;
-  try {
-    full = await hub.detail(candidate.id);
-  } on SourceException catch (e) {
-    if (context.mounted) showMessage(context, SSrc.failure(e.code, e.message));
-    return null;
-  }
-  if (!context.mounted) return null;
-  final result = await ingestWithConfirm(
-    context,
-    ref,
-    full.draft.draft,
-    SourceOrigin.dataSource,
-    dataSourceId: full.sourceId,
-    publisher: full.draft.publisher,
-  );
-  if (result != null && context.mounted && !result.merged) {
-    showMessage(context, SSrc.savedDone(full.draft.draft.title));
-  }
-  return result?.listingId;
-}
-
 /// 候选的详情：取完整信息后列出各字段。
 Future<void> showCandidate(
   BuildContext context,
