@@ -30,7 +30,7 @@ class SettingsPage extends ConsumerWidget {
         SectionColumns(
           columns: [
             [_AppearanceSection(), SourcesSection()],
-            [_McpSection(), _MapSection(), _DataSection()],
+            [_McpSection(), _AiSection(), _MapSection(), _DataSection()],
           ],
         ),
       ],
@@ -472,6 +472,153 @@ class _McpSectionState extends ConsumerState<_McpSection> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AiSection extends ConsumerStatefulWidget {
+  const _AiSection();
+
+  @override
+  ConsumerState<_AiSection> createState() => _AiSectionState();
+}
+
+class _AiSectionState extends ConsumerState<_AiSection> {
+  late final _base = TextEditingController(
+    text: ref.read(servicesProvider).ai.state.baseUrl,
+  );
+  late final _model = TextEditingController(
+    text: ref.read(servicesProvider).ai.state.model,
+  );
+  final _key = TextEditingController();
+  String? _message;
+  bool _failed = false;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _base.dispose();
+    _model.dispose();
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final ai = ref.read(servicesProvider).ai;
+    final hasKey = ai.state.configured || _key.text.trim().isNotEmpty;
+    if (_base.text.trim().isEmpty || _model.text.trim().isEmpty || !hasKey) {
+      setState(() {
+        _message = SSettings.aiNeedAll;
+        _failed = true;
+      });
+      return;
+    }
+    final problem = await ai.save(
+      baseUrl: _base.text,
+      model: _model.text,
+      key: _key.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _message = problem;
+      _failed = problem != null;
+      if (problem == null) _key.clear();
+    });
+    if (problem == null && ai.state.configured) await _test();
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _busy = true;
+      _message = SSettings.aiTesting;
+      _failed = false;
+    });
+    final problem = await ref.read(servicesProvider).ai.test();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _message = problem ?? SSettings.aiTestOk;
+      _failed = problem != null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = ref.read(servicesProvider).ai;
+    final state = ref.watch(aiStateProvider).value ?? ai.state;
+    final scheme = Theme.of(context).colorScheme;
+    final message = state.noSecretStore ? SSettings.aiNoSecretStore : _message;
+    Widget field(
+      TextEditingController controller,
+      String label,
+      String hint, {
+      bool secret = false,
+    }) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        obscureText: secret,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          isDense: true,
+        ),
+      ),
+    );
+    return SectionCard(
+      title: SSettings.ai,
+      subtitle: SSettings.aiHint,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InfoRow(
+            SSettings.aiProvider,
+            '${SSettings.aiProviderOpenAi} · '
+            '${state.configured ? SSettings.aiOn : SSettings.aiOff}',
+            trailing: state.configured
+                ? TextButton(
+                    onPressed: () async {
+                      await ai.clearKey();
+                      if (mounted) setState(() => _message = null);
+                    },
+                    child: Text(SSettings.aiClear),
+                  )
+                : null,
+          ),
+          field(_base, SSettings.aiBaseUrl, SSettings.aiBaseUrlHint),
+          field(_model, SSettings.aiModel, SSettings.aiModelHint),
+          field(
+            _key,
+            SSettings.aiKey,
+            state.configured ? SSettings.aiKeyKeep : '',
+            secret: true,
+          ),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: _failed || state.noSecretStore ? scheme.error : null,
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              FilledButton.tonal(
+                onPressed: _busy ? null : _save,
+                child: Text(SSettings.aiSave),
+              ),
+              const SizedBox(width: 8),
+              if (state.configured)
+                OutlinedButton(
+                  onPressed: _busy ? null : _test,
+                  child: Text(SSettings.aiTest),
+                ),
+            ],
+          ),
         ],
       ),
     );

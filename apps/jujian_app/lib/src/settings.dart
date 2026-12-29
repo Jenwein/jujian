@@ -202,6 +202,18 @@ class AppSettings {
     _save();
   }
 
+  /// 内置 AI 的服务地址；没有填时为空字符串。
+  String get aiBaseUrl => (_values['ai_base_url'] as String?) ?? '';
+
+  /// 内置 AI 用的模型；没有填时为空字符串。
+  String get aiModel => (_values['ai_model'] as String?) ?? '';
+
+  void setAi(String baseUrl, String model) {
+    _values['ai_base_url'] = baseUrl;
+    _values['ai_model'] = model;
+    _save();
+  }
+
   bool get libraryAsBoard => _values['library_as_board'] != false;
   set libraryAsBoard(bool value) {
     _values['library_as_board'] = value;

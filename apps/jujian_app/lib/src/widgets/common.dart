@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:material_ui/material_ui.dart';
@@ -354,6 +356,42 @@ bool runAction(BuildContext context, void Function() action) {
     showMessage(context, S.failed(e.message));
   }
   return false;
+}
+
+/// 等 [work] 完成，期间显示一个不能关掉的提示。
+Future<T> withProgress<T>(
+  BuildContext context,
+  String message,
+  Future<T> work,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              const SizedBox(width: 16),
+              Flexible(child: Text(message)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  try {
+    return await work;
+  } finally {
+    navigator.pop();
+  }
 }
 
 Future<bool> confirmDialog(

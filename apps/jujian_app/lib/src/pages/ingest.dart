@@ -4,17 +4,20 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jujian_ai/jujian_ai.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../image_fetch.dart';
 import '../services.dart';
 import '../strings/common.dart';
 import '../strings/listings.dart';
 import '../strings/sources.dart';
 import '../widgets/common.dart';
+import 'detail_images.dart';
 import 'listing_form.dart';
 
 String _titleOf(WidgetRef ref, String listingId) =>
@@ -65,6 +68,7 @@ Future<IngestResult?> ingestWithConfirm(
   SourceOrigin origin, {
   String? dataSourceId,
   Map<String, Object?>? publisher,
+  String actor = Actor.user,
 }) async {
   final wb = ref.read(workbenchProvider);
   final projectId = ref.read(currentProjectIdProvider);
@@ -152,6 +156,7 @@ Future<IngestResult?> ingestWithConfirm(
       projectId,
       draft,
       origin: origin,
+      actor: actor,
       acceptCommunityMatch: acceptCommunity,
       mergeInto: mergeInto,
       allowAutoMerge: false,
@@ -241,12 +246,15 @@ Future<({IngestResult? result, bool handled})> _resolvePasted(
   return (result: result, handled: true);
 }
 
-/// 打开空白表单并入库。[source] 是随房源保存的来源记录。
+/// 打开房源表单并入库。[source] 是随房源保存的来源记录。[organized] 是内置 AI
+/// 整理出的草稿：表单按它填好，由用户核对后保存。
 Future<IngestResult?> createFromForm(
   BuildContext context,
   WidgetRef ref, {
   Map<String, Object?>? source,
+  OrganizedListing? organized,
 }) async {
+  final draft = organized?.draft;
   final form = await showListingForm(
     context,
     title: SLib.formCreateTitle,
@@ -254,37 +262,116 @@ Future<IngestResult?> createFromForm(
     city: findCity(ref.read(projectContextProvider)?.project.cityName),
     sourceText: source?['raw_text'] as String?,
     sourceUrl: source?['url'] as String?,
+    initial: draft == null ? const {} : {...draft.listing, ...draft.lease},
+    initialCommunity: draft?.community ?? const {},
+    notice: draft == null ? null : SLib.aiDraftNotice(draft.warnings.length),
   );
   if (form == null || !context.mounted) return null;
-  final draft = normalizeDraft(formToExchange(form, source: source));
-  return ingestWithConfirm(context, ref, draft, SourceOrigin.manual);
+  final confirmed = normalizeDraft(
+    formToExchange(
+      form,
+      source: source == null || source.isEmpty ? null : source,
+    ),
+  );
+  return ingestWithConfirm(
+    context,
+    ref,
+    confirmed,
+    draft == null ? SourceOrigin.manual : SourceOrigin.ai,
+    actor: draft == null ? Actor.user : Actor.builtinAi,
+    publisher: organized?.publisher,
+  );
 }
 
-final _urlOnly = RegExp(r'^https?://\S+$');
-final _urlInText = RegExp(r'https?://[^\s，。）)]+');
+/// 粘贴对话框里填的内容。
+typedef _Pasted = ({String text, List<AiImage> images});
 
-/// 粘贴文字或链接：原文存为来源记录，并显示在表单旁边。
-Future<IngestResult?> createFromPaste(
-  BuildContext context,
-  WidgetRef ref,
-) async {
-  final controller = TextEditingController();
-  final text = await showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
+class _PasteDialog extends ConsumerStatefulWidget {
+  const _PasteDialog();
+
+  @override
+  ConsumerState<_PasteDialog> createState() => _PasteDialogState();
+}
+
+class _PasteDialogState extends ConsumerState<_PasteDialog> {
+  final _controller = TextEditingController();
+  final _images = <AiImage>[];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteImage() async {
+    final bytes = await ref.read(clipboardImageProvider)();
+    if (!mounted) return;
+    final type = switch (bytes == null ? null : sniffImage(bytes)) {
+      '.jpg' => 'image/jpeg',
+      '.png' => 'image/png',
+      '.gif' => 'image/gif',
+      '.webp' => 'image/webp',
+      _ => null,
+    };
+    if (bytes == null || type == null) {
+      showMessage(context, SLib.pasteNoImage);
+      return;
+    }
+    if (_images.length >= organizeImageLimit) {
+      showMessage(context, SLib.pasteTooManyImages(organizeImageLimit));
+      return;
+    }
+    setState(() => _images.add(AiImage(bytes, type)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = ref.watch(aiReadyProvider);
+    return AlertDialog(
       title: Text(SLib.pasteTitle),
       content: SizedBox(
         width: 560,
-        child: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: 8,
-          maxLines: 16,
-          decoration: InputDecoration(
-            labelText: SLib.pasteLabel,
-            alignLabelWithHint: true,
-            border: OutlineInputBorder(),
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              minLines: 8,
+              maxLines: 16,
+              decoration: InputDecoration(
+                labelText: SLib.pasteLabel,
+                alignLabelWithHint: true,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (ai) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.content_paste, size: 16),
+                    label: Text(SLib.pasteImage),
+                    onPressed: _pasteImage,
+                  ),
+                  const SizedBox(width: 12),
+                  if (_images.isNotEmpty) ...[
+                    Text(SLib.pasteImageCount(_images.length)),
+                    TextButton(
+                      onPressed: () => setState(_images.clear),
+                      child: Text(SLib.pasteImageClear),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                SLib.pasteAiHint,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
         ),
       ),
       actions: [
@@ -294,19 +381,35 @@ Future<IngestResult?> createFromPaste(
         ),
         FilledButton(
           onPressed: () {
-            final t = controller.text.trim();
-            if (t.isEmpty) {
+            final t = _controller.text.trim();
+            if (t.isEmpty && _images.isEmpty) {
               showMessage(context, SLib.pasteEmpty);
               return;
             }
-            Navigator.pop(context, t);
+            Navigator.pop<_Pasted>(context, (text: t, images: [..._images]));
           },
           child: Text(SLib.next),
         ),
       ],
-    ),
+    );
+  }
+}
+
+final _urlOnly = RegExp(r'^https?://\S+$');
+final _urlInText = RegExp(r'https?://[^\s，。）)]+');
+
+/// 粘贴文字或链接。链接交给匹配的数据源解析；文字和截图在配置了内置 AI 时
+/// 整理成草稿，由用户核对后保存；其余情况把原文存为来源记录，显示在表单旁边。
+Future<IngestResult?> createFromPaste(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final pasted = await showDialog<_Pasted>(
+    context: context,
+    builder: (context) => const _PasteDialog(),
   );
-  if (text == null || !context.mounted) return null;
+  if (pasted == null || !context.mounted) return null;
+  final text = pasted.text;
   final url = _urlOnly.hasMatch(text)
       ? text
       : _urlInText.firstMatch(text)?.group(0);
@@ -318,11 +421,40 @@ Future<IngestResult?> createFromPaste(
     if (_urlOnly.hasMatch(text))
       'url': text
     else ...{
-      'raw_text': text,
+      if (text.isNotEmpty) 'raw_text': text,
       'url': ?_urlInText.firstMatch(text)?.group(0),
     },
   };
-  return createFromForm(context, ref, source: source);
+  final ai = ref.read(servicesProvider).ai.features;
+  final onlyUrl = _urlOnly.hasMatch(text) && pasted.images.isEmpty;
+  if (ai != null && !onlyUrl) {
+    OrganizedListing? organized;
+    try {
+      organized = await withProgress(
+        context,
+        SLib.aiOrganizing,
+        ai.organizeListing(
+          text: _urlOnly.hasMatch(text) ? null : text,
+          images: pasted.images,
+          today: DateTime.now(),
+          cityName: ref.read(projectContextProvider)?.project.cityName,
+        ),
+      );
+    } on AiException catch (e) {
+      if (context.mounted) showMessage(context, SLib.aiFailed(e.message));
+    }
+    if (!context.mounted) return null;
+    if (organized != null) {
+      final s = organized.draft.source;
+      return createFromForm(
+        context,
+        ref,
+        source: {...source, ...?s}..remove('raw_payload'),
+        organized: organized,
+      );
+    }
+  }
+  return createFromForm(context, ref, source: source.isEmpty ? null : source);
 }
 
 /// 选择标准交换格式的文件，预览后导入。

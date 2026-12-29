@@ -83,6 +83,12 @@ abstract final class SDetail {
     'One-way time in minutes; leave blank if unknown',
   );
   static String get fill => tr('填写', 'Fill in');
+  static String get questionsOrganize => tr('AI 整理', 'Organize with AI');
+  static String get questionsOrganizing => tr('正在整理…', 'Organizing…');
+  static String get questionsByAi =>
+      tr('以下由 AI 按这套房源的情况整理', 'Organized by the AI for this listing');
+  static String questionsAiFailed(String why) =>
+      tr('AI 没有整理成功。$why', 'The AI could not organize these. $why');
   static String get commuteByMap => tr('地图计算', 'From the map');
   static String get commuteRecompute => tr('重新计算', 'Recalculate');
   static String get commuteRecomputeTip => tr(

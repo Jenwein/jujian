@@ -120,6 +120,37 @@ abstract final class SLib {
   static String get pasteLabel =>
       tr('平台上的文字、聊天记录或房源链接', 'Platform text, chat messages or a listing link');
   static String get pasteEmpty => tr('请先粘贴内容', 'Paste something first');
+  static String get pasteImage => tr('粘贴截图', 'Paste screenshot');
+  static String get pasteNoImage =>
+      tr('剪贴板里没有图片', 'There is no image on the clipboard');
+  static String pasteTooManyImages(int n) =>
+      tr('一次最多 $n 张截图', 'At most $n screenshots at a time');
+  static String pasteImageCount(int n) =>
+      tr('已加入 $n 张截图', '$n screenshots added');
+  static String get pasteImageClear => tr('清空', 'Clear');
+  static String get pasteAiHint => tr(
+    '文字和截图会发给你配置的 AI 服务，整理成草稿后由你核对再保存。',
+    'The text and screenshots are sent to the AI service you set up. '
+        'You check the resulting draft before it is saved.',
+  );
+  static String get aiOrganizing =>
+      tr('AI 正在整理…', 'The AI is organizing this…');
+  static String aiFailed(String why) => tr(
+    'AI 没有整理成功，改为手动填写。$why',
+    'The AI could not organize this, so fill it in by hand. $why',
+  );
+  static String aiDraftNotice(int skipped) => skipped == 0
+      ? tr(
+          '下面是 AI 按原文整理的草稿，请对照原文核对后保存。',
+          'This draft was organized by the AI from the original text. '
+              'Check it against the original before saving.',
+        )
+      : tr(
+          '下面是 AI 按原文整理的草稿，有 $skipped 处内容没能识别而留空，请对照原文核对后保存。',
+          'This draft was organized by the AI from the original text. '
+              '$skipped items could not be recognized and were left blank. '
+              'Check it against the original before saving.',
+        );
   static String get next => tr('下一步', 'Next');
 
   // 入库确认

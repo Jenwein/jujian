@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jujian_ai/jujian_ai.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:jujian_map/jujian_map.dart';
 import 'package:jujian_mcp/jujian_mcp.dart';
@@ -10,6 +11,7 @@ import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:path/path.dart' as p;
 
+import 'ai_controller.dart';
 import 'fonts.dart';
 import 'image_fetch.dart';
 import 'browser.dart';
@@ -171,8 +173,10 @@ class AppServices {
     HttpTransport? sourceHttp,
     BrowserHost? browser,
     MapService Function(String key)? mapService,
+    AiProvider Function(String baseUrl, String model, String key)? aiProvider,
   }) : workbench = Workbench(store) {
     map = MapController(workbench, secrets, create: mapService);
+    ai = AiController(settings, secrets, create: aiProvider);
     sources = SourceHub(
       directory: Directory(p.join(data.root.path, 'sources')),
       http: sourceHttp,
@@ -196,6 +200,7 @@ class AppServices {
     HttpTransport? sourceHttp,
     BrowserHost? browser,
     MapService Function(String key)? mapService,
+    AiProvider Function(String baseUrl, String model, String key)? aiProvider,
   }) {
     final data = DataDirectory(root)..ensure();
     return AppServices(
@@ -207,6 +212,7 @@ class AppServices {
       sourceHttp: sourceHttp,
       browser: browser,
       mapService: mapService,
+      aiProvider: aiProvider,
     );
   }
 
@@ -218,6 +224,9 @@ class AppServices {
 
   /// 地图服务：自动补全位置、最近地铁站和通勤时长。
   late final MapController map;
+
+  /// 内置 AI：整理房源、生成要问的问题、撰写对比小结。
+  late final AiController ai;
 
   /// 数据源：已导入的脚本、搜索和候选。
   late final SourceHub sources;
@@ -237,6 +246,7 @@ class AppServices {
   Future<void> dispose() async {
     await mcp.dispose();
     await map.dispose();
+    await ai.dispose();
     final browser = sources.browser;
     if (browser is WebviewBrowserHost) await browser.dispose();
     await sources.dispose();
@@ -491,6 +501,19 @@ final mapStateProvider = StreamProvider<MapState>((ref) async* {
   yield map.state;
   yield* map.states;
 });
+
+final aiStateProvider = StreamProvider<AiState>((ref) async* {
+  final ai = ref.watch(servicesProvider).ai;
+  yield ai.state;
+  yield* ai.states;
+});
+
+/// 内置 AI 是否配置好了；界面据此显示或隐藏入口。
+final aiReadyProvider = Provider<bool>(
+  (ref) =>
+      (ref.watch(aiStateProvider).value ?? ref.watch(servicesProvider).ai.state)
+          .configured,
+);
 
 /// 对比页里选中的房源。
 class CompareSelection extends Notifier<List<String>> {

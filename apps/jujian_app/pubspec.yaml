@@ -13,6 +13,7 @@ dependencies:
   material_ui: ^1.1.0
   jujian_core: any
   jujian_store: any
+  jujian_ai: any
   jujian_map: any
   jujian_mcp: any
   jujian_source_runtime: any

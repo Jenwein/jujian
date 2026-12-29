@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jujian_ai/jujian_ai.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:jujian_store/jujian_store.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,34 +81,115 @@ Future<void> _formDialog(
 
 // ---------------------------------------------------------------- 要问的问题
 
-Future<void> showQuestionsDialog(BuildContext context, List<String> questions) {
-  final text = [
-    for (var i = 0; i < questions.length; i++) '${i + 1}. ${questions[i]}',
-  ].join('\n');
-  return showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
+/// “要问的问题”对话框。[organize] 不为空时可以让内置 AI 按这套房源的情况
+/// 把问题分组整理，并补上到现场要亲眼确认的地方。
+Future<void> showQuestionsDialog(
+  BuildContext context,
+  List<String> questions, {
+  Future<ViewingPrep> Function()? organize,
+}) => showDialog<void>(
+  context: context,
+  builder: (context) =>
+      _QuestionsDialog(questions: questions, organize: organize),
+);
+
+class _QuestionsDialog extends StatefulWidget {
+  const _QuestionsDialog({required this.questions, this.organize});
+
+  final List<String> questions;
+  final Future<ViewingPrep> Function()? organize;
+
+  @override
+  State<_QuestionsDialog> createState() => _QuestionsDialogState();
+}
+
+class _QuestionsDialogState extends State<_QuestionsDialog> {
+  String? _organized;
+  String? _error;
+  bool _busy = false;
+
+  Future<void> _organize() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final prep = await widget.organize!();
+      if (mounted) setState(() => _organized = prep.toText());
+    } on AiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final questions = widget.questions;
+    final text =
+        _organized ??
+        [for (var i = 0; i < questions.length; i++) '${i + 1}. ${questions[i]}']
+            .join('\n');
+    return AlertDialog(
       title: Text(SDetail.questions),
       content: SizedBox(
         width: 520,
-        child: questions.isEmpty
-            ? Text(SDetail.noQuestions)
-            : SingleChildScrollView(child: SelectableText(text)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_organized != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  SDetail.questionsByAi,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  SDetail.questionsAiFailed(_error!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            Flexible(
+              child: text.isEmpty
+                  ? Text(SDetail.noQuestions)
+                  : SingleChildScrollView(child: SelectableText(text)),
+            ),
+          ],
+        ),
       ),
       actions: [
+        if (widget.organize != null && questions.isNotEmpty)
+          TextButton.icon(
+            icon: _busy
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome, size: 16),
+            label: Text(
+              _busy ? SDetail.questionsOrganizing : SDetail.questionsOrganize,
+            ),
+            onPressed: _busy ? null : _organize,
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(S.close),
         ),
-        if (questions.isNotEmpty)
+        if (text.isNotEmpty)
           FilledButton.icon(
             icon: const Icon(Icons.copy, size: 16),
             label: Text(SDetail.copyAll),
             onPressed: () => copyText(context, text),
           ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 // ---------------------------------------------------------------- 字段出处

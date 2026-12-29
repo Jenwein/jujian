@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:jujian_ai/jujian_ai.dart';
 import 'package:jujian_core/jujian_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -412,6 +413,91 @@ class _ComparePageState extends ConsumerState<ComparePage> {
         ),
       );
     }
+    if (ref.watch(aiReadyProvider)) {
+      out.add(
+        _AiSummary(
+          key: ValueKey([for (final e in cmp.listings) e.listing.id].join(',')),
+          comparison: cmp,
+        ),
+      );
+    }
     return out;
+  }
+}
+
+/// 内置 AI 写的对比小结。换了对比的房源就重新开始。
+class _AiSummary extends ConsumerStatefulWidget {
+  const _AiSummary({super.key, required this.comparison});
+
+  final Comparison comparison;
+
+  @override
+  ConsumerState<_AiSummary> createState() => _AiSummaryState();
+}
+
+class _AiSummaryState extends ConsumerState<_AiSummary> {
+  String? _text;
+  String? _error;
+  bool _busy = false;
+
+  Future<void> _make() async {
+    final ai = ref.read(servicesProvider).ai.features;
+    if (ai == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final text = await ai.compareSummary(widget.comparison);
+      if (mounted) setState(() => _text = text);
+    } on AiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: SectionCard(
+        title: SCompare.aiSummary,
+        subtitle: SCompare.aiSummaryHint,
+        actions: [
+          if (_text != null)
+            TextButton(
+              onPressed: () => copyText(context, _text!),
+              child: Text(S.copy),
+            ),
+          FilledButton.tonalIcon(
+            icon: _busy
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome, size: 16),
+            label: Text(
+              _busy
+                  ? SCompare.aiSummaryBusy
+                  : _text == null
+                  ? SCompare.aiSummaryMake
+                  : SCompare.aiSummaryRedo,
+            ),
+            onPressed: _busy ? null : _make,
+          ),
+        ],
+        child: _error != null
+            ? Text(
+                SCompare.aiSummaryFailed(_error!),
+                style: TextStyle(color: theme.colorScheme.error),
+              )
+            : _text == null
+            ? const SizedBox.shrink()
+            : SelectableText(_text!),
+      ),
+    );
   }
 }

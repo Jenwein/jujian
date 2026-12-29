@@ -43,6 +43,41 @@ abstract final class SSettings {
     (1.3, tr('特大', 'Extra large')),
   ];
 
+  static const ai = 'AI';
+  static String get aiHint => tr(
+    '填好之后，居见可以把粘贴的文字或截图整理成房源草稿、按房源的情况整理要问的问题、给对比写小结。内容会发给你填的 AI 服务。',
+    'Once this is set up, Jujian can turn pasted text or screenshots into '
+        'a listing draft, tailor the questions to ask, and write a summary '
+        'of a comparison. The content is sent to the AI service you enter.',
+  );
+  static String get aiProvider => tr('服务商', 'Provider');
+  static String get aiProviderOpenAi =>
+      tr('OpenAI 兼容接口', 'OpenAI-compatible API');
+  static String get aiBaseUrl => tr('地址', 'Address');
+  static String get aiBaseUrlHint =>
+      tr('例如 https://api.deepseek.com', 'For example https://api.deepseek.com');
+  static String get aiModel => tr('模型', 'Model');
+  static String get aiModelHint =>
+      tr('例如 deepseek-chat', 'For example deepseek-chat');
+  static String get aiKey => tr('密钥', 'Key');
+  static String get aiKeyKeep =>
+      tr('已保存；要更换时填新的', 'Saved. Enter a new one to replace it');
+  static String get aiOn => tr('已配置', 'Set up');
+  static String get aiOff => tr('未配置', 'Not set up');
+  static String get aiSave => tr('保存', 'Save');
+  static String get aiTest => tr('测试', 'Test');
+  static String get aiTesting => tr('正在测试…', 'Testing…');
+  static String get aiTestOk => tr('可以使用', 'It works');
+  static String get aiClear => tr('清除密钥', 'Remove key');
+  static String get aiNeedAll =>
+      tr('地址、模型和密钥都要填', 'The address, model and key are all required');
+  static String get aiNoSecretStore => tr(
+    '这台电脑没有可用的系统密钥环，密钥没有地方保存。装好并登录密钥环服务（例如 gnome-keyring）后再填。',
+    'This computer has no system keyring, so the key cannot be stored. '
+        'Install and unlock a keyring service (such as gnome-keyring), '
+        'then enter the key.',
+  );
+
   static String get map => tr('地图', 'Map');
   static String get mapHint => tr(
     '填入高德开放平台“Web 服务”类型的密钥后，居见自动把地址解析成坐标，算出每位居住者的通勤时长、最近的地铁站和步行时间。',

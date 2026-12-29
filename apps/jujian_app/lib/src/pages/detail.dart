@@ -314,7 +314,16 @@ class DetailPage extends ConsumerWidget {
           FilledButton.tonalIcon(
             icon: const Icon(Icons.help_outline, size: 18),
             label: Text(SDetail.questions),
-            onPressed: () => showQuestionsDialog(context, eval.questions),
+            onPressed: () {
+              final ai = ref.read(aiReadyProvider)
+                  ? ref.read(servicesProvider).ai.features
+                  : null;
+              showQuestionsDialog(
+                context,
+                eval.questions,
+                organize: ai == null ? null : () => ai.viewingQuestions(eval),
+              );
+            },
           ),
           const SizedBox(width: 12),
           Container(

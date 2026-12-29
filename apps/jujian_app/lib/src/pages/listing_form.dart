@@ -97,6 +97,8 @@ Future<ListingFormResult?> showListingForm(
   required String title,
   List<FieldGroup> groups = FieldGroup.values,
   Map<String, Object?> initial = const {},
+  Map<String, Object?> initialCommunity = const {},
+  String? notice,
   bool withCommunity = false,
   bool withClaim = false,
   List<Contact> contacts = const [],
@@ -110,6 +112,8 @@ Future<ListingFormResult?> showListingForm(
     title: title,
     groups: groups,
     initial: initial,
+    initialCommunity: initialCommunity,
+    notice: notice,
     withCommunity: withCommunity,
     withClaim: withClaim,
     contacts: contacts,
@@ -124,6 +128,8 @@ class _ListingForm extends StatefulWidget {
     required this.title,
     required this.groups,
     required this.initial,
+    this.initialCommunity = const {},
+    this.notice,
     required this.withCommunity,
     required this.withClaim,
     required this.contacts,
@@ -135,6 +141,12 @@ class _ListingForm extends StatefulWidget {
   final String title;
   final List<FieldGroup> groups;
   final Map<String, Object?> initial;
+
+  /// 小区信息的初始值，键见 [communityKeys]。
+  final Map<String, Object?> initialCommunity;
+
+  /// 显示在表单最上面的一句提示。
+  final String? notice;
   final bool withCommunity;
   final bool withClaim;
   final List<Contact> contacts;
@@ -151,7 +163,10 @@ class _ListingFormState extends State<_ListingForm> {
     for (final f in listingFields)
       if (widget.groups.contains(f.group)) f.key: widget.initial[f.key],
   };
-  final Map<String, Object?> _community = {};
+  late final Map<String, Object?> _community = {
+    for (final k in communityKeys)
+      if (widget.initialCommunity[k] != null) k: widget.initialCommunity[k],
+  };
   String? _statedBy;
   bool _verified = false;
   bool _showAll = false;
@@ -184,6 +199,7 @@ class _ListingFormState extends State<_ListingForm> {
 
   bool _communityVisible(String key) =>
       _showAll ||
+      widget.initialCommunity[key] != null ||
       _commonCommunityKeys.contains(key) ||
       _touched.contains('community.$key');
 
@@ -259,6 +275,21 @@ class _ListingFormState extends State<_ListingForm> {
     final form = ListView(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       children: [
+        if (widget.notice != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.auto_awesome,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(widget.notice!)),
+              ],
+            ),
+          ),
         for (final g in widget.groups) ...[
           _group(g),
           if (g == FieldGroup.overview && widget.withCommunity)
