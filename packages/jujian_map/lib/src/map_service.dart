@@ -31,6 +31,27 @@ class NearbyStation {
   final GeoPoint point;
 }
 
+/// 地图上查到的一个小区。
+class CommunityInfo {
+  const CommunityInfo({
+    required this.point,
+    this.address,
+    this.districtCode,
+    this.districtName,
+    this.businessArea,
+  });
+
+  final GeoPoint point;
+  final String? address;
+
+  /// 区县的六位行政区划代码和名称。
+  final String? districtCode;
+  final String? districtName;
+
+  /// 商圈。
+  final String? businessArea;
+}
+
 enum MapErrorKind {
   /// 密钥无效，或者密钥的类型、权限不对。
   invalidKey,
@@ -93,4 +114,12 @@ abstract interface class MapService {
 
   /// [at] 附近最近的地铁站。
   Future<NearbyStation?> nearestSubway(GeoPoint at);
+
+  /// 按名称在 [city] 里找一个小区。[districtName] 是已知的区县，有同名小区时
+  /// 优先取这个区县里的。
+  Future<CommunityInfo?> findCommunity(
+    String name, {
+    String? city,
+    String? districtName,
+  });
 }

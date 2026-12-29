@@ -80,10 +80,11 @@ abstract final class SSettings {
 
   static String get map => tr('地图', 'Map');
   static String get mapHint => tr(
-    '填入高德开放平台“Web 服务”类型的密钥后，居见自动把地址解析成坐标，算出每位居住者的通勤时长、最近的地铁站和步行时间。',
+    '填入高德开放平台“Web 服务”类型的密钥后，居见自动把地址解析成坐标，算出每位居住者的通勤时长、最近的地铁站和步行时间，并补上小区的地址、区县和商圈。',
     'With an Amap “Web Service” key, Jujian turns addresses into '
-        'coordinates and works out each resident’s commute time, the '
-        'nearest subway station and the walk to it.',
+        'coordinates, works out each resident’s commute time, the '
+        'nearest subway station and the walk to it, and fills in each '
+        'community’s address, district and business area.',
   );
   static String get mapKey => tr('高德密钥', 'Amap key');
   static String get mapOn => tr('已配置', 'Set up');
