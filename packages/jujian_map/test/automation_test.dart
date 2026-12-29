@@ -38,6 +38,18 @@ class FakeMap implements MapService {
     );
   }
 
+  final communities = <String, CommunityInfo>{};
+
+  @override
+  Future<CommunityInfo?> findCommunity(
+    String name, {
+    String? city,
+    String? districtName,
+  }) async {
+    calls.add('community $name @$city');
+    return communities[name];
+  }
+
   @override
   Future<NearbyStation?> nearestSubway(GeoPoint at) async {
     calls.add('subway $at');
@@ -192,11 +204,11 @@ void main() {
     final id = f.listing(address: '查无此地');
     final report = await f.auto.refreshListing(id);
     expect(report.located, 0);
-    expect(report.notes.single, contains('查无此地'));
+    expect(report.notes, contains(contains('查无此地')));
     f.map.calls.clear();
     final again = await f.auto.refreshProject(f.projectId);
     expect(f.map.calls, isEmpty);
-    expect(again.notes.single, contains('查无此地'));
+    expect(again.notes, contains(contains('查无此地')));
     // 强制重算会再查一次。
     await f.auto.refreshListing(id, force: true);
     expect(f.map.calls, contains('geocode 查无此地 @310000'));
@@ -284,6 +296,72 @@ void main() {
     final b = f.bundle(id);
     expect(b.commuteOf(r.id, 0)!.minutes, 20);
     expect(b.listing.subwayStation, '东昌路');
+  });
+
+  test('小区：按名称找到后补上坐标、地址、区县和商圈，房源随小区定位', () async {
+    final f = Fixture();
+    f.map.communities['甲小区'] = const CommunityInfo(
+      point: GeoPoint(121.58, 31.21),
+      address: '龙东大道666弄',
+      districtCode: '310115',
+      districtName: '浦东新区',
+      businessArea: '张江',
+    );
+    final id = f.listing(address: null);
+    final report = await f.auto.refreshListing(id);
+    expect(report.communities, 1);
+    final b = f.bundle(id);
+    final c = b.community!;
+    expect(c.lng, 121.58);
+    expect(c.address, '龙东大道666弄');
+    expect(c.districtCode, '310115');
+    expect(c.districtName, '浦东新区');
+    expect(c.businessArea, '张江');
+    expect(c.cityCode, '310000');
+    expect(b.listing.lng, 121.58);
+    expect(f.map.calls, contains('community 甲小区 @310000'));
+    expect(f.map.calls.where((c) => c.startsWith('geocode')), isEmpty);
+
+    // 小区有了坐标之后不再查。
+    f.map.calls.clear();
+    await f.auto.refreshProject(f.projectId);
+    expect(f.map.calls.where((c) => c.startsWith('community')), isEmpty);
+  });
+
+  test('小区：已经填过的内容不被覆盖', () async {
+    final f = Fixture();
+    f.map.communities['甲小区'] = const CommunityInfo(
+      point: GeoPoint(121.58, 31.21),
+      address: '地图上的地址',
+      districtCode: '310115',
+      districtName: '浦东新区',
+      businessArea: '张江',
+    );
+    final id = f.listing(address: null);
+    final communityId = f.bundle(id).community!.id;
+    f.wb.updateCommunity(communityId, {
+      'address': '我填的地址',
+      'district_name': '闵行区',
+      'business_area': '我填的商圈',
+    });
+    await f.auto.refreshListing(id);
+    final c = f.bundle(id).community!;
+    expect(c.address, '我填的地址');
+    expect(c.districtName, '闵行区');
+    expect(c.districtCode, isNull, reason: '区县名称对不上时不填代码');
+    expect(c.businessArea, '我填的商圈');
+    expect(c.lng, 121.58);
+  });
+
+  test('小区：地图上找不到时说明，不反复查询', () async {
+    final f = Fixture();
+    final id = f.listing();
+    final report = await f.auto.refreshListing(id);
+    expect(report.communities, 0);
+    expect(report.notes, contains(contains('甲小区')));
+    f.map.calls.clear();
+    await f.auto.refreshListing(id);
+    expect(f.map.calls.where((c) => c.startsWith('community')), isEmpty);
   });
 
   test('附近没有地铁站时不填', () async {

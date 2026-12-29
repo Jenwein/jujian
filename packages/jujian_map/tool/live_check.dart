@@ -59,11 +59,17 @@ Future<void> main(List<String> args) async {
   final report = await MapAutomation(wb, service).refreshProject(projectId);
   stdout.writeln(
     '用时 ${watch.elapsed.inSeconds} 秒；定位 ${report.located} 套，'
-    '目的地 ${report.destinationsLocated} 个，地铁站 ${report.subways} 套，'
+    '小区 ${report.communities} 个，目的地 ${report.destinationsLocated} 个，地铁站 ${report.subways} 套，'
     '通勤 ${report.commutes} 条；错误：${report.error}',
   );
   for (final n in report.notes) {
     stdout.writeln('  说明：$n');
+  }
+  for (final c in wb.communities()) {
+    stdout.writeln(
+      '小区 ${c.name}: ${c.lng},${c.lat} ${c.districtName}（${c.districtCode}）'
+      ' 商圈 ${c.businessArea} 地址 ${c.address}',
+    );
   }
   final ctx = wb.context(projectId);
   for (final b in wb.bundles(projectId).reversed) {

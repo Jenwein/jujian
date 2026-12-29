@@ -192,6 +192,80 @@ class AmapService implements MapService {
     return null;
   }
 
+  @override
+  Future<CommunityInfo?> findCommunity(
+    String name, {
+    String? city,
+    String? districtName,
+  }) async {
+    final wanted = _plain(name);
+    if (wanted.isEmpty) return null;
+    final json = await _get('/v3/place/text', {
+      'keywords': name,
+      'types': '120300',
+      if (city != null && city.isNotEmpty) ...{
+        'city': city,
+        'citylimit': 'true',
+      },
+      'offset': '10',
+    });
+    GeoPoint? point;
+    String? address;
+    String? district;
+    if (_ok(json)) {
+      // 只采用名称对得上的住宅小区，同名时优先已知的区县。
+      Map<Object?, Object?>? best;
+      for (final poi in _list(json['pois'])) {
+        final poiName = poi['name'];
+        if (poiName is! String || _point(poi['location']) == null) continue;
+        final plain = _plain(poiName);
+        if (!plain.contains(wanted) && !wanted.contains(plain)) continue;
+        if (districtName != null && poi['adname'] == districtName) {
+          best = poi;
+          break;
+        }
+        best ??= poi;
+      }
+      if (best != null) {
+        point = _point(best['location']);
+        address = _text(best['address']);
+        district = _text(best['adname']);
+      }
+    }
+    if (point == null) {
+      point = await geocode(name, city: city);
+      if (point == null) return null;
+    }
+    // 区县代码和商圈从坐标反查。
+    String? districtCode;
+    String? businessArea;
+    final around = await _get('/v3/geocode/regeo', {'location': '$point'});
+    if (_ok(around)) {
+      final regeo = around['regeocode'];
+      final component = regeo is Map ? regeo['addressComponent'] : null;
+      if (component is Map) {
+        districtCode = _text(component['adcode']);
+        district ??= _text(component['district']);
+        for (final area in _list(component['businessAreas'])) {
+          businessArea = _text(area['name']);
+          if (businessArea != null) break;
+        }
+      }
+    }
+    return CommunityInfo(
+      point: point,
+      address: address,
+      districtCode: districtCode,
+      districtName: district,
+      businessArea: businessArea,
+    );
+  }
+
+  static String _plain(String s) => s.replaceAll(RegExp(r'\s+'), '');
+
+  static String? _text(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value.trim() : null;
+
   /// 从地点名称里取出站名：“陆家嘴地铁站8号口”“陆家嘴(地铁站)”都得到“陆家嘴”。
   static String stationName(String poiName) =>
       poiName.replaceFirst(RegExp(r'[(（]?地铁站.*$'), '').trim();

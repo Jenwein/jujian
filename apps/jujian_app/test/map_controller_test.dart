@@ -30,6 +30,16 @@ class _FakeMap implements MapService {
   }
 
   @override
+  Future<CommunityInfo?> findCommunity(
+    String name, {
+    String? city,
+    String? districtName,
+  }) async {
+    requests++;
+    return null;
+  }
+
+  @override
   Future<NearbyStation?> nearestSubway(GeoPoint at) async {
     requests++;
     return const NearbyStation(name: '陆家嘴', point: GeoPoint(121.51, 31.21));

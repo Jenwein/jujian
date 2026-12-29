@@ -299,6 +299,117 @@ void main() {
     });
   });
 
+  group('找小区', () {
+    const regeo = {
+      'status': '1',
+      'infocode': '10000',
+      'regeocode': {
+        'addressComponent': {
+          'district': '浦东新区',
+          'adcode': '310115',
+          'businessAreas': [
+            {'name': '张江', 'location': '121.61,31.20'},
+          ],
+        },
+      },
+    };
+
+    test('取名称对得上的住宅小区，再反查区县代码和商圈', () async {
+      final amap = FakeAmap({
+        '/v3/place/text': {
+          'status': '1',
+          'infocode': '10000',
+          'pois': [
+            {
+              'name': '别的花园',
+              'location': '121.1,31.1',
+              'address': '甲路1号',
+              'adname': '闵行区',
+            },
+            {
+              'name': '汤臣豪园',
+              'location': '121.584512,31.209484',
+              'address': '龙东大道666弄1-72号',
+              'adname': '浦东新区',
+            },
+          ],
+        },
+        '/v3/geocode/regeo': regeo,
+      });
+      final c = await amap.service().findCommunity('汤臣豪园', city: '310000');
+      expect(c!.point, const GeoPoint(121.584512, 31.209484));
+      expect(c.address, '龙东大道666弄1-72号');
+      expect(c.districtName, '浦东新区');
+      expect(c.districtCode, '310115');
+      expect(c.businessArea, '张江');
+      final q = amap.requests.first.queryParameters;
+      expect(q['types'], '120300');
+      expect(q['city'], '310000');
+      expect(q['citylimit'], 'true');
+    });
+
+    test('同名小区优先取已知区县里的', () async {
+      final amap = FakeAmap({
+        '/v3/place/text': {
+          'status': '1',
+          'infocode': '10000',
+          'pois': [
+            {'name': '阳光花园', 'location': '121.1,31.1', 'adname': '闵行区'},
+            {'name': '阳光花园', 'location': '121.2,31.2', 'adname': '宝山区'},
+          ],
+        },
+        '/v3/geocode/regeo': regeo,
+      });
+      final c = await amap.service().findCommunity('阳光花园', districtName: '宝山区');
+      expect(c!.point, const GeoPoint(121.2, 31.2));
+    });
+
+    test('没有名称对得上的小区时改用地址解析，都没有时返回空', () async {
+      final amap = FakeAmap({
+        '/v3/place/text': {
+          'status': '1',
+          'infocode': '10000',
+          'pois': [
+            {'name': '完全不相干', 'location': '121.1,31.1'},
+          ],
+        },
+        '/v3/geocode/geo': {
+          'status': '1',
+          'infocode': '10000',
+          'geocodes': [
+            {'location': '121.3,31.3'},
+          ],
+        },
+        '/v3/geocode/regeo': {
+          'status': '1',
+          'infocode': '10000',
+          'regeocode': {
+            'addressComponent': {
+              'district': '达拉特旗',
+              'adcode': '150621',
+              'businessAreas': [[]],
+            },
+          },
+        },
+      });
+      final c = await amap.service().findCommunity('某小区', city: '上海');
+      expect(c!.point, const GeoPoint(121.3, 31.3));
+      expect(c.address, isNull);
+      expect(c.businessArea, isNull);
+      expect(c.districtCode, '150621');
+
+      final none = FakeAmap({
+        '/v3/place/text': {'status': '1', 'infocode': '10000', 'pois': []},
+        '/v3/geocode/geo': {
+          'status': '0',
+          'info': 'ENGINE_RESPONSE_DATA_ERROR',
+          'infocode': '30001',
+        },
+      });
+      expect(await none.service().findCommunity('某小区'), isNull);
+    });
+  });
+
   group('最近地铁站', () {
     test('取最近的出入口，站名去掉出入口字样', () async {
       final amap = FakeAmap({
