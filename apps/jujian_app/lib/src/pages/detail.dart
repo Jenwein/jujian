@@ -230,8 +230,43 @@ class DetailPage extends ConsumerWidget {
       title: SDetail.hardCriteria,
       child: _HardCriteria(eval: eval),
     );
+    final mapState =
+        ref.watch(mapStateProvider).value ??
+        ref.read(servicesProvider).map.state;
     final Widget commuteSection = SectionCard(
       title: SDetail.commute,
+      actions: [
+        if (mapState.configured)
+          Tooltip(
+            message: SDetail.commuteRecomputeTip,
+            child: TextButton(
+              onPressed: mapState.running
+                  ? null
+                  : () async {
+                      final report = await ref
+                          .read(servicesProvider)
+                          .map
+                          .recompute(bundle.listing.id);
+                      if (report == null || !context.mounted) return;
+                      showMessage(
+                        context,
+                        report.error?.message ??
+                            (report.notes.isNotEmpty
+                                ? report.notes.join('\n')
+                                : bundle.listing.lng == null &&
+                                      !report.changedAnything
+                                ? SDetail.commuteNoAddress
+                                : SDetail.commuteRecomputed),
+                      );
+                    },
+              child: Text(
+                mapState.running
+                    ? SDetail.commuteComputing
+                    : SDetail.commuteRecompute,
+              ),
+            ),
+          ),
+      ],
       child: _Commutes(bundle: bundle, ctx: ctx),
     );
     final Widget risksSection = SectionCard(
@@ -604,6 +639,8 @@ class _Commutes extends ConsumerWidget {
                 : [
                     SDetail.minutes(minutes),
                     d.mode.label,
+                    if (result?.origin == CommuteOrigin.map)
+                      SDetail.commuteByMap,
                     if (d.maxMinutes != null && minutes > d.maxMinutes!)
                       SLib.overLimit,
                   ].join(' · '),

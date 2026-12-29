@@ -18,6 +18,7 @@ Future<void> main() async {
     browser: WebviewBrowserHost(Directory(p.join(root.path, 'sources'))),
   );
   await services.mcp.init();
+  unawaited(services.map.init());
   for (final project in services.workbench.projects()) {
     unawaited(services.images.hashProject(project.id));
   }

@@ -83,6 +83,21 @@ abstract final class SDetail {
     'One-way time in minutes; leave blank if unknown',
   );
   static String get fill => tr('填写', 'Fill in');
+  static String get commuteByMap => tr('地图计算', 'From the map');
+  static String get commuteRecompute => tr('重新计算', 'Recalculate');
+  static String get commuteRecomputeTip => tr(
+    '按现在的地址重新定位，重算最近地铁站和地图算出的通勤时长；手动填写的通勤时长不变',
+    'Locate the listing again from its current address, then recalculate '
+        'the nearest subway station and the commute times that came from '
+        'the map. Commute times you filled in stay as they are.',
+  );
+  static String get commuteComputing => tr('正在计算…', 'Calculating…');
+  static String get commuteRecomputed => tr('已重新计算', 'Recalculated');
+  static String get commuteNoAddress => tr(
+    '这套房源还没有地址和小区，地图定位不了',
+    'This listing has no address or community yet, so the map cannot '
+        'locate it',
+  );
   static String get modify => tr('修改', 'Change');
   static String get summaryNoCommute =>
       tr('还没有通勤目的地', 'No commute destinations yet');
@@ -155,6 +170,7 @@ abstract final class SDetail {
   static String get noHistory => tr('还没有修改记录', 'No changes yet');
   static String get actorUser => tr('我', 'Me');
   static String get actorBuiltinAi => tr('内置 AI', 'Built-in AI');
+  static String get actorMap => tr('地图服务', 'Map service');
   static String actorAi(String client) => tr('AI（$client）', 'AI ($client)');
   static String actorDataSource(String id) => tr('数据源 $id', 'Data source $id');
   static String get undone => tr('已撤销', 'Undone');

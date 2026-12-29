@@ -852,6 +852,7 @@ class ContactsSection extends ConsumerWidget {
 String actorLabel(String actor) {
   if (actor == Actor.user) return SDetail.actorUser;
   if (actor == Actor.builtinAi) return SDetail.actorBuiltinAi;
+  if (actor == Actor.map) return SDetail.actorMap;
   if (actor.startsWith('ai:')) return SDetail.actorAi(actor.substring(3));
   if (actor.startsWith('data_source:')) {
     return SDetail.actorDataSource(actor.substring(12));

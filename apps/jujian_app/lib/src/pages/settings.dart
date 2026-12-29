@@ -30,7 +30,7 @@ class SettingsPage extends ConsumerWidget {
         SectionColumns(
           columns: [
             [_AppearanceSection(), SourcesSection()],
-            [_McpSection(), _DataSection()],
+            [_McpSection(), _MapSection(), _DataSection()],
           ],
         ),
       ],
@@ -472,6 +472,107 @@ class _McpSectionState extends ConsumerState<_McpSection> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MapSection extends ConsumerStatefulWidget {
+  const _MapSection();
+
+  @override
+  ConsumerState<_MapSection> createState() => _MapSectionState();
+}
+
+class _MapSectionState extends ConsumerState<_MapSection> {
+  final _key = TextEditingController();
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final map = ref.read(servicesProvider).map;
+    final state = ref.watch(mapStateProvider).value ?? map.state;
+    final scheme = Theme.of(context).colorScheme;
+    final problem = state.noSecretStore
+        ? SSettings.mapNoSecretStore
+        : state.error;
+    return SectionCard(
+      title: SSettings.map,
+      subtitle: SSettings.mapHint,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InfoRow(
+            SSettings.mapKey,
+            state.running
+                ? SSettings.mapRunning
+                : state.configured
+                ? SSettings.mapOn
+                : SSettings.mapOff,
+            trailing: state.configured
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (state.error != null)
+                        TextButton(
+                          onPressed: state.running ? null : map.retry,
+                          child: Text(SSettings.mapRetry),
+                        ),
+                      TextButton(
+                        onPressed: () => map.setKey(null),
+                        child: Text(SSettings.mapClear),
+                      ),
+                    ],
+                  )
+                : null,
+          ),
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(problem, style: TextStyle(color: scheme.error)),
+            ),
+          if (state.notes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                [
+                  SSettings.mapNotes(state.notes.length),
+                  ...state.notes.take(5),
+                ].join('\n'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _key,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: SSettings.mapKey,
+                    isDense: true,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: _key.text.trim().isEmpty
+                    ? null
+                    : () async {
+                        if (await map.setKey(_key.text)) _key.clear();
+                        if (mounted) setState(() {});
+                      },
+                child: Text(SSettings.mapSave),
+              ),
+            ],
+          ),
         ],
       ),
     );

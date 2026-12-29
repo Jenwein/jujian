@@ -1319,6 +1319,7 @@ class ChangeLogEntry {
 abstract final class Actor {
   static const user = 'user';
   static const builtinAi = 'builtin_ai';
+  static const map = 'map';
   static String ai(String client) => 'ai:$client';
   static String dataSource(String id) => 'data_source:$id';
 

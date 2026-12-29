@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jujian_core/jujian_core.dart';
+import 'package:jujian_map/jujian_map.dart';
 import 'package:jujian_mcp/jujian_mcp.dart';
 import 'package:jujian_source_runtime/jujian_source_runtime.dart';
 import 'package:jujian_store/jujian_store.dart';
@@ -12,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'fonts.dart';
 import 'image_fetch.dart';
 import 'browser.dart';
+import 'map_controller.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -168,7 +170,9 @@ class AppServices {
     ImageFetch? fetchImage,
     HttpTransport? sourceHttp,
     BrowserHost? browser,
+    MapService Function(String key)? mapService,
   }) : workbench = Workbench(store) {
+    map = MapController(workbench, secrets, create: mapService);
     sources = SourceHub(
       directory: Directory(p.join(data.root.path, 'sources')),
       http: sourceHttp,
@@ -191,6 +195,7 @@ class AppServices {
     ImageFetch? fetchImage,
     HttpTransport? sourceHttp,
     BrowserHost? browser,
+    MapService Function(String key)? mapService,
   }) {
     final data = DataDirectory(root)..ensure();
     return AppServices(
@@ -201,6 +206,7 @@ class AppServices {
       fetchImage: fetchImage,
       sourceHttp: sourceHttp,
       browser: browser,
+      mapService: mapService,
     );
   }
 
@@ -209,6 +215,9 @@ class AppServices {
   final Workbench workbench;
   final AppSettings settings;
   late final McpController mcp;
+
+  /// 地图服务：自动补全位置、最近地铁站和通勤时长。
+  late final MapController map;
 
   /// 数据源：已导入的脚本、搜索和候选。
   late final SourceHub sources;
@@ -227,6 +236,7 @@ class AppServices {
 
   Future<void> dispose() async {
     await mcp.dispose();
+    await map.dispose();
     final browser = sources.browser;
     if (browser is WebviewBrowserHost) await browser.dispose();
     await sources.dispose();
@@ -474,6 +484,12 @@ final mcpStateProvider = StreamProvider<McpState>((ref) async* {
   final mcp = ref.watch(servicesProvider).mcp;
   yield mcp.state;
   yield* mcp.states;
+});
+
+final mapStateProvider = StreamProvider<MapState>((ref) async* {
+  final map = ref.watch(servicesProvider).map;
+  yield map.state;
+  yield* map.states;
 });
 
 /// 对比页里选中的房源。

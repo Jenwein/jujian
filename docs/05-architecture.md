@@ -48,6 +48,7 @@ jujian/
 │  ├─ jujian_store/            数据库表、迁移、读写、修改历史和撤销
 │  ├─ jujian_source_runtime/   数据源：说明信息解析、脚本引擎、能力提供、校验
 │  ├─ jujian_mcp/              MCP 工具和提示词模板的实现
+│  ├─ jujian_map/              地图服务：地址解析、通勤计算、最近地铁站和自动补全
 │  └─ jujian_ai/               内置 AI 的服务商适配层和功能
 ├─ tools/
 │  ├─ jujian_mcp_bridge/       转接程序 jujian-mcp
@@ -63,6 +64,7 @@ jujian/
 - `jujian_core` 是纯 Dart 包，不依赖 Flutter、数据库和网络。
 - `jujian_store` 依赖 `jujian_core`。
 - `jujian_mcp` 依赖 `jujian_core`、`jujian_store` 和 `jujian_source_runtime`，只通过 `Workbench` 读写数据，只通过 `SourceHub` 使用数据源。
+- `jujian_map` 依赖 `jujian_core` 和 `jujian_store`，只通过 `Workbench` 读写数据。
 - `jujian_source_runtime`、`jujian_ai` 依赖 `jujian_core`，通过接口使用存储。
 - `jujian_app` 装配全部包。
 - 界面不直接访问数据库，一律经过核心和存储提供的接口。
@@ -130,6 +132,17 @@ jujian/
 - 工具的实现与连接方式分开：`JujianTools` 只管“给定参数，返回结果”，`JujianMcpServer` 负责监听、校验令牌和协议。
 - 每个工具只接受自己声明的参数，出现其他参数时拒绝执行。
 - 转接程序 `jujian-mcp` 是独立的可执行文件，只做转发，不访问数据库。它只连接本机地址。它随应用一起分发，放在应用可执行文件所在的目录里。
+
+## 地图服务
+
+补全规则见[房源数据模型](02-data-model.md#通勤结果-commute_result)。
+
+- `MapService` 是接口，提供地址解析、路线计算和查找最近地铁站三项能力；`AmapService` 用高德 Web 服务实现。查不到结果时返回空，密钥不可用、用量超限、连不上和其他服务错误分别报告。
+- 对高德的请求一个接一个地发，相邻两次之间至少隔 350 毫秒。
+- `MapAutomation` 按补全规则调用 `MapService`，结果经 `Workbench` 写入，操作者是 `map`。查不到结果的地址和路线在应用运行期间记住，不反复查询。
+- 应用里由 `MapController` 管理：密钥保存在系统的凭据存储里；每次数据变化后稍等片刻，对进行中的项目补全一遍；密钥不可用或用量超限时停下，等用户更换密钥或点重试。
+- “位置变了，地图算出的通勤结果作废”的规则在写入入口里执行，与修改在同一个批次。
+- `packages/jujian_map/tool/live_check.dart` 用真实密钥走一遍补全并打印结果，用于核对高德的实际返回：在 `packages/jujian_map` 目录里运行 `dart run tool/live_check.dart <密钥文件>`。
 
 ## 内置 AI
 

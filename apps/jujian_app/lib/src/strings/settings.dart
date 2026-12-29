@@ -43,6 +43,29 @@ abstract final class SSettings {
     (1.3, tr('特大', 'Extra large')),
   ];
 
+  static String get map => tr('地图', 'Map');
+  static String get mapHint => tr(
+    '填入高德开放平台“Web 服务”类型的密钥后，居见自动把地址解析成坐标，算出每位居住者的通勤时长、最近的地铁站和步行时间。',
+    'With an Amap “Web Service” key, Jujian turns addresses into '
+        'coordinates and works out each resident’s commute time, the '
+        'nearest subway station and the walk to it.',
+  );
+  static String get mapKey => tr('高德密钥', 'Amap key');
+  static String get mapOn => tr('已配置', 'Set up');
+  static String get mapOff => tr('未配置', 'Not set up');
+  static String get mapRunning => tr('正在计算…', 'Calculating…');
+  static String get mapSave => tr('保存', 'Save');
+  static String get mapClear => tr('清除密钥', 'Remove key');
+  static String get mapRetry => tr('重试', 'Try again');
+  static String get mapNoSecretStore => tr(
+    '这台电脑没有可用的系统密钥环，密钥没有地方保存。装好并登录密钥环服务（例如 gnome-keyring）后再填。',
+    'This computer has no system keyring, so the key cannot be stored. '
+        'Install and unlock a keyring service (such as gnome-keyring), '
+        'then enter the key.',
+  );
+  static String mapNotes(int n) =>
+      tr('有 $n 项没有算出来：', '$n items could not be worked out:');
+
   static const mcp = 'MCP';
   static String get mcpHint => tr(
     '开启后，本机上的 AI 客户端可以读取和修改居见里的房源。服务只在本机监听，访问需要令牌。',

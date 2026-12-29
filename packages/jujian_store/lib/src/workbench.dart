@@ -127,6 +127,7 @@ class Workbench {
       (throw StoreException(tr('找不到居住者：$id', 'Could not find resident $id')));
 
   /// 新建或修改居住者。[fields] 可含 `name` 和 `destinations`。
+  /// 目的地的地址、坐标或出行方式改了，地图算出的通勤结果随之作废。
   (Resident, String) upsertResident(
     String projectId,
     Map<String, Object?> fields, {
@@ -140,15 +141,72 @@ class Workbench {
         tr('这位居住者不属于这个项目', 'This resident does not belong to this project'),
       );
     }
-    return store.write(
-      actor,
-      (b) => residentId == null
-          ? b.create<Resident>(EntityType.resident, {
-              ...fields,
-              'project_id': projectId,
-            })
-          : b.update<Resident>(EntityType.resident, residentId, fields),
-    );
+    return store.write(actor, (b) {
+      if (residentId == null) {
+        return b.create<Resident>(EntityType.resident, {
+          ...fields,
+          'project_id': projectId,
+        });
+      }
+      final before = _needResident(residentId).destinations;
+      final after = b.update<Resident>(EntityType.resident, residentId, fields);
+      for (var i = 0; i < before.length; i++) {
+        final old = before[i];
+        final now = i < after.destinations.length
+            ? after.destinations[i]
+            : null;
+        if (now == null ||
+            now.address != old.address ||
+            now.lng != old.lng ||
+            now.lat != old.lat ||
+            now.mode != old.mode) {
+          _dropMapCommutes(b, residentId: residentId, destinationIndex: i);
+        }
+      }
+      return after;
+    });
+  }
+
+  /// 删除地图算出的通勤结果；手动填写的保留。
+  void _dropMapCommutes(
+    WriteBatch b, {
+    String? listingId,
+    String? residentId,
+    int? destinationIndex,
+  }) {
+    for (final c in store.query<CommuteResult>(
+      EntityType.commuteResult,
+      where: {
+        'listing_id': ?listingId,
+        'resident_id': ?residentId,
+        'destination_index': ?destinationIndex,
+        'origin': CommuteOrigin.map.code,
+      },
+    )) {
+      b.delete(EntityType.commuteResult, c.id);
+    }
+  }
+
+  /// 房源的位置变了之后的处理：地址改了而没有同时给出新坐标的，坐标清空；
+  /// 坐标变了的，地图算出的通勤结果作废。
+  void _afterLocationChange(WriteBatch b, Listing before, Listing after) {
+    var now = after;
+    final addressChanged =
+        before.addressText != after.addressText ||
+        ((after.addressText ?? '').isEmpty &&
+            before.communityId != after.communityId);
+    if (addressChanged &&
+        before.lng == after.lng &&
+        before.lat == after.lat &&
+        after.lng != null) {
+      now = b.update<Listing>(EntityType.listing, after.id, {
+        'lng': null,
+        'lat': null,
+      });
+    }
+    if (before.lng != now.lng || before.lat != now.lat) {
+      _dropMapCommutes(b, listingId: after.id);
+    }
   }
 
   /// 删除居住者，连同他的条件和通勤结果。
@@ -731,7 +789,7 @@ class Workbench {
     String actor = Actor.user,
     ClaimInfo claim = const ClaimInfo(),
   }) {
-    _needListing(listingId);
+    final before = _needListing(listingId);
     final plain = <String, Object?>{};
     final key = <String, Object?>{};
     for (final e in patch.entries) {
@@ -745,7 +803,8 @@ class Workbench {
     }
     return store.write(actor, (b) {
       if (plain.isNotEmpty) {
-        b.update<Listing>(EntityType.listing, listingId, plain);
+        final after = b.update<Listing>(EntityType.listing, listingId, plain);
+        _afterLocationChange(b, before, after);
       }
       _applyKeyFields(b, listingId, key, claim);
       _syncRisks(b, listingId);
@@ -844,21 +903,19 @@ class Workbench {
     String? communityId, {
     String actor = Actor.user,
   }) {
-    _needListing(listingId);
+    final before = _needListing(listingId);
     if (communityId != null &&
         store.get<Community>(EntityType.community, communityId) == null) {
       throw StoreException(
         tr('找不到小区：$communityId', 'Could not find community $communityId'),
       );
     }
-    return store
-        .write(
-          actor,
-          (b) => b.update<Listing>(EntityType.listing, listingId, {
-            'community_id': communityId,
-          }),
-        )
-        .$2;
+    return store.write(actor, (b) {
+      final after = b.update<Listing>(EntityType.listing, listingId, {
+        'community_id': communityId,
+      });
+      _afterLocationChange(b, before, after);
+    }).$2;
   }
 
   String deleteListing(String listingId, {String actor = Actor.user}) {
