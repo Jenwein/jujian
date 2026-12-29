@@ -42,9 +42,21 @@ class McpState {
 
 /// 应用里的 MCP 服务：按设置启停，管理访问令牌。
 class McpController {
-  McpController(this._workbench, this._settings, this._secrets);
+  McpController(
+    this._workbench,
+    this._settings,
+    this._secrets, {
+    this.sources,
+    this.onListingSaved,
+  });
 
   final Workbench _workbench;
+
+  /// 数据源的总入口，交给 MCP 的数据源工具组。
+  final SourceHub? sources;
+
+  /// AI 客户端收藏候选之后调用。
+  final void Function(String listingId)? onListingSaved;
   final AppSettings _settings;
   final SecretStore _secrets;
   final _states = StreamController<McpState>.broadcast();
@@ -85,6 +97,8 @@ class McpController {
       workbench: _workbench,
       token: _token!,
       port: _settings.mcpPort,
+      sources: sources,
+      onListingSaved: onListingSaved,
     );
     try {
       await server.start();
@@ -160,8 +174,14 @@ class AppServices {
       http: sourceHttp,
       browser: browser,
     );
-    mcp = McpController(workbench, settings, secrets);
     images = ImageSaver(workbench, data, fetch: fetchImage);
+    mcp = McpController(
+      workbench,
+      settings,
+      secrets,
+      sources: sources,
+      onListingSaved: (id) => unawaited(images.saveMissing(id)),
+    );
   }
 
   /// 打开数据目录里的数据库并装配各部件。

@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:jujian_core/jujian_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'browser_host.dart';
@@ -204,15 +205,18 @@ class SourceHub {
     _recordAdded.add(record);
   }
 
-  /// 执行一次调用。脚本报告需要登录或人机验证时，让用户完成后重试一次。
+  /// 执行一次调用。脚本报告需要登录或人机验证时，让用户完成后重试一次；
+  /// [interactive] 为假时不打开窗口，直接把错误交给调用方。
   Future<T> _call<T>(
     String id,
-    Future<T> Function(SourceSession s) body,
-  ) async {
+    Future<T> Function(SourceSession s) body, {
+    bool interactive = true,
+  }) async {
     final session = _session(id).session;
     try {
       return await body(session);
     } on SourceException catch (e) {
+      if (!interactive) rethrow;
       if (e.code == SourceErrorCode.needLogin) {
         if (browser == null || !(await session.functions()).contains('login')) {
           rethrow;
@@ -236,8 +240,11 @@ class SourceHub {
   /// 数据源实现了协议里的哪些函数。
   Future<Set<String>> functions(String id) => _session(id).session.functions();
 
-  Future<SourceCapabilities> capabilities(String id, String cityCode) =>
-      _call(id, (s) => s.capabilities(cityCode));
+  Future<SourceCapabilities> capabilities(
+    String id,
+    String cityCode, {
+    bool interactive = true,
+  }) => _call(id, (s) => s.capabilities(cityCode), interactive: interactive);
 
   /// 当前的登录状态；数据源没有实现 `checkLogin` 时返回空。
   Future<SourceLoginState?> loginState(String id) async {
@@ -286,15 +293,24 @@ class SourceHub {
     Map<String, Object?> values = const {},
     String sort = 'default',
     int page = 1,
+    bool interactive = true,
   }) async {
-    final capabilities = await this.capabilities(id, cityCode);
+    final capabilities = await this.capabilities(
+      id,
+      cityCode,
+      interactive: interactive,
+    );
     final query = buildSearchQuery(
       cityCode: cityCode,
       capabilities: capabilities,
       values: values,
       sort: sort,
     );
-    final result = await _call(id, (s) => s.search(query, page));
+    final result = await _call(
+      id,
+      (s) => s.search(query, page),
+      interactive: interactive,
+    );
     return CandidatePage(
       items: [for (final d in result.items) _keep(id, d, detailed: false)],
       hasMore: result.hasMore,
@@ -306,7 +322,10 @@ class SourceHub {
   Candidate? candidate(String candidateId) => _candidates[candidateId];
 
   /// 取候选的完整信息。已经取过的直接返回。
-  Future<Candidate> detail(String candidateId) async {
+  Future<Candidate> detail(
+    String candidateId, {
+    bool interactive = true,
+  }) async {
     final candidate = _candidates[candidateId];
     if (candidate == null) {
       throw SourceException(SourceErrorCode.notFound, '这条候选已经不在了，请重新搜索');
@@ -315,6 +334,7 @@ class SourceHub {
     final draft = await _call(
       candidate.sourceId,
       (s) => s.detail(candidate.draft.ref),
+      interactive: interactive,
     );
     return _keep(candidate.sourceId, draft, detailed: true);
   }
@@ -326,13 +346,17 @@ class SourceHub {
   ];
 
   /// 用匹配的数据源把链接解析成候选。没有数据源能解析时返回空。
-  Future<Candidate?> resolveUrl(String url) async {
+  Future<Candidate?> resolveUrl(String url, {bool interactive = true}) async {
     SourceException? failure;
     for (final source in sourcesFor(url)) {
       final id = source.meta.id;
       if (!(await functions(id)).contains('resolveUrl')) continue;
       try {
-        final draft = await _call(id, (s) => s.resolveUrl(url));
+        final draft = await _call(
+          id,
+          (s) => s.resolveUrl(url),
+          interactive: interactive,
+        );
         if (draft != null) return _keep(id, draft, detailed: true);
       } on SourceException catch (e) {
         failure ??= e;
@@ -343,9 +367,29 @@ class SourceHub {
   }
 
   /// 检查一条房源是否还在出租；数据源没有实现时返回 `unknown`。
-  Future<String> checkAvailability(String id, SourceRef ref) async {
+  Future<String> checkAvailability(
+    String id,
+    SourceRef ref, {
+    bool interactive = true,
+  }) async {
     if (!(await functions(id)).contains('checkAvailability')) return 'unknown';
-    return _call(id, (s) => s.checkAvailability(ref));
+    return _call(id, (s) => s.checkAvailability(ref), interactive: interactive);
+  }
+
+  /// 一套房源能向哪个数据源检查是否还在出租：来源记录里记着数据源、
+  /// 那个数据源现在启用着。没有时返回空。
+  (InstalledSource, SourceRef)? checkTarget(ListingBundle bundle) {
+    final enabled = {for (final s in enabledSources()) s.meta.id: s};
+    for (final record in bundle.sources.reversed) {
+      final source = enabled[record.dataSourceId];
+      if (source == null || record.isDeleted) continue;
+      if (record.platformItemId == null && record.url == null) continue;
+      return (
+        source,
+        SourceRef(itemId: record.platformItemId, url: record.url),
+      );
+    }
+    return null;
   }
 
   /// 清除全部候选。

@@ -43,7 +43,8 @@ class DetailPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hints = ref.watch(duplicateHintsProvider)[listingId] ?? const [];
-    final checkable = _checkableSource(bundle, ref.watch(sourcesProvider));
+    ref.watch(sourcesProvider);
+    final checkable = ref.read(servicesProvider).sources.checkTarget(bundle);
 
     Future<void> setStatus(ListingStatus status) async {
       String? reason;
@@ -784,25 +785,6 @@ class _Risks extends ConsumerWidget {
     };
 
 /// 页面顶部的摘要：两个汇总数字、通勤、硬性条件结论和未知项数量。
-/// 这套房源能向哪个数据源检查是否还在出租：来源记录里记着数据源、
-/// 那个数据源现在启用着。没有时返回空。
-(InstalledSource, SourceRef)? _checkableSource(
-  ListingBundle bundle,
-  List<InstalledSource> sources,
-) {
-  for (final record in bundle.sources.reversed) {
-    final id = record.dataSourceId;
-    if (id == null) continue;
-    if (record.platformItemId == null && record.url == null) continue;
-    for (final s in sources) {
-      if (s.enabled && s.meta.id == id) {
-        return (s, SourceRef(itemId: record.platformItemId, url: record.url));
-      }
-    }
-  }
-  return null;
-}
-
 /// 向数据源检查是否还在出租，并把结果记到房源上。
 Future<void> _checkAvailability(
   BuildContext context,
