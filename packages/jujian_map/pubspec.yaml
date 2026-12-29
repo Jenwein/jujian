@@ -1,0 +1,17 @@
+name: jujian_map
+description: 居见的地图服务：地址解析、通勤计算和最近地铁站。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  http: ^1.2.0
+  jujian_core: any
+  jujian_store: any
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
