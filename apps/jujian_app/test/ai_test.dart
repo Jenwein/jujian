@@ -209,6 +209,41 @@ void main() {
       expect(find.textContaining(SSettings.aiOff), findsWidgets);
     });
 
+    testWidgets('设置页：改了输入后旧的结果提示消失，测试用的是现在填的内容', (tester) async {
+      await tester.runAsync(_services.ai.init);
+      await tester.runAsync(
+        () => _services.ai.save(
+          baseUrl: 'https://api.example.com',
+          model: 'ds',
+          key: 'sk-test',
+        ),
+      );
+      _fake.failure = const AiException(AiErrorKind.service, 'HTTP 400 ds');
+      await _start(tester);
+      await tester.tap(find.text(S.navSettings));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text(SSettings.aiTest));
+      await tester.tap(find.text(SSettings.aiTest));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('HTTP 400 ds'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, SSettings.aiModel),
+        'good-model',
+      );
+      await tester.pump();
+      expect(find.textContaining('HTTP 400 ds'), findsNothing);
+
+      _fake.failure = null;
+      _fake.reply = '收到';
+      await tester.tap(find.text(SSettings.aiTest));
+      await tester.pumpAndSettle();
+      expect(_createdWith, 'https://api.example.com|good-model|sk-test');
+      expect(_services.settings.aiModel, 'good-model');
+      expect(find.text(SSettings.aiTestOk), findsOneWidget);
+    });
+
     testWidgets('粘贴文字：AI 整理成草稿，核对保存后记为 AI 录入', (tester) async {
       final project = _seedProject();
       await tester.runAsync(_configure);

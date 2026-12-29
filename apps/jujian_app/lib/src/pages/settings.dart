@@ -529,7 +529,26 @@ class _AiSectionState extends ConsumerState<_AiSection> {
     if (problem == null && ai.state.configured) await _test();
   }
 
+  /// 输入框里的内容与已保存的不一样。
+  bool get _edited {
+    final state = ref.read(servicesProvider).ai.state;
+    return _base.text.trim() != state.baseUrl ||
+        _model.text.trim() != state.model ||
+        _key.text.trim().isNotEmpty;
+  }
+
+  /// 输入一改，上一次保存或测试的结果就不再适用。
+  void _onEdited() {
+    if (_busy || _message == null) return;
+    setState(() {
+      _message = null;
+      _failed = false;
+    });
+  }
+
   Future<void> _test() async {
+    // 测试的是输入框里现在填的内容：改过就先保存，保存成功后会接着测试。
+    if (_edited) return _save();
     setState(() {
       _busy = true;
       _message = SSettings.aiTesting;
@@ -560,6 +579,7 @@ class _AiSectionState extends ConsumerState<_AiSection> {
       child: TextField(
         controller: controller,
         obscureText: secret,
+        onChanged: (_) => _onEdited(),
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
