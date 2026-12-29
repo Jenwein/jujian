@@ -139,7 +139,7 @@ jujian/
 
 - `MapService` 是接口，提供地址解析、路线计算和查找最近地铁站三项能力；`AmapService` 用高德 Web 服务实现。查不到结果时返回空，密钥不可用、用量超限、连不上和其他服务错误分别报告。
 - 对高德的请求一个接一个地发，相邻两次之间至少隔 350 毫秒。
-- `MapAutomation` 按补全规则调用 `MapService`，结果经 `Workbench` 写入，操作者是 `map`。查不到结果的地址和路线在应用运行期间记住，不反复查询。
+- `MapAutomation` 按补全规则调用 `MapService`，结果经 `Workbench` 写入，操作者是 `map`。查不到结果的地址和路线在应用运行期间记住，不反复查询，每次补全的报告里仍然列出。
 - 应用里由 `MapController` 管理：密钥保存在系统的凭据存储里；每次数据变化后稍等片刻，对进行中的项目补全一遍；密钥不可用或用量超限时停下，等用户更换密钥或点重试。
 - “位置变了，地图算出的通勤结果作废”的规则在写入入口里执行，与修改在同一个批次。
 - `packages/jujian_map/tool/live_check.dart` 用真实密钥走一遍补全并打印结果，用于核对高德的实际返回：在 `packages/jujian_map` 目录里运行 `dart run tool/live_check.dart <密钥文件>`。

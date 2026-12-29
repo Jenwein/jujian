@@ -187,15 +187,16 @@ void main() {
     expect(f.map.calls.where((c) => c.startsWith('geocode')), isEmpty);
   });
 
-  test('地址找不到：说明原因，本次运行期间不反复查询', () async {
+  test('地址找不到：说明原因，不反复查询，之后每次仍然说明', () async {
     final f = Fixture();
     final id = f.listing(address: '查无此地');
     final report = await f.auto.refreshListing(id);
     expect(report.located, 0);
     expect(report.notes.single, contains('查无此地'));
     f.map.calls.clear();
-    await f.auto.refreshListing(id);
+    final again = await f.auto.refreshProject(f.projectId);
     expect(f.map.calls, isEmpty);
+    expect(again.notes.single, contains('查无此地'));
     // 强制重算会再查一次。
     await f.auto.refreshListing(id, force: true);
     expect(f.map.calls, contains('geocode 查无此地 @310000'));

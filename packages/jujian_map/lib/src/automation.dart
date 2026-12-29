@@ -33,15 +33,28 @@ class MapRunReport {
 ///
 /// 只补还没有的内容：已有坐标的不再定位，已有地铁站信息的不改，
 /// 已有通勤时长的（不论手动填写还是地图算出）不重算。查不到结果的项
-/// 在本次运行期间记住，不反复查询。
+/// 记住，不反复查询，每次运行仍在报告里说明。
 class MapAutomation {
   MapAutomation(this.workbench, this.service);
 
   final Workbench workbench;
   final MapService service;
 
-  /// 查过而没有结果的项。
-  final _missed = <String>{};
+  /// 查过而没有结果的项，以及各自的说明。
+  final _missed = <String, String?>{};
+
+  /// 这一项是否查过而没有结果；是的话把说明写进报告。
+  bool _skip(String key, MapRunReport report) {
+    if (!_missed.containsKey(key)) return false;
+    final note = _missed[key];
+    if (note != null && !report.notes.contains(note)) report.notes.add(note);
+    return true;
+  }
+
+  void _miss(String key, String? note, MapRunReport report) {
+    _missed[key] = note;
+    if (note != null && !report.notes.contains(note)) report.notes.add(note);
+  }
 
   /// 步行速度，米每分钟。地图服务算不出步行路线时按直线距离估算用。
   static const _walkSpeed = 75;
@@ -92,16 +105,17 @@ class MapAutomation {
         final address = d.address?.trim() ?? '';
         if (d.lng != null && d.lat != null || address.isEmpty) continue;
         final key = 'geo:$address';
-        if (_missed.contains(key)) continue;
+        if (_skip(key, report)) continue;
         final point = await service.geocode(address, city: _city(ctx.project));
         if (point == null) {
-          _missed.add(key);
-          report.notes.add(
+          _miss(
+            key,
             tr(
               '没有找到${r.name}的目的地“${d.name}”的地址：$address',
               'Could not find the address of ${r.name}’s destination '
                   '“${d.name}”: $address',
             ),
+            report,
           );
           continue;
         }
@@ -151,7 +165,7 @@ class MapAutomation {
     final address = _addressOf(bundle);
     final hasPoint = l.lng != null && l.lat != null;
     if ((!hasPoint || force) && address != null) {
-      final key = 'geo:$address';
+      final key = 'geo:$id:$address';
       if (force) _missed.remove(key);
       GeoPoint? point;
       final c = bundle.community;
@@ -159,12 +173,13 @@ class MapAutomation {
           c?.lng != null &&
           c?.lat != null) {
         point = GeoPoint(c!.lng!, c.lat!);
-      } else if (!_missed.contains(key)) {
+      } else if (!_skip(key, report)) {
         point = await service.geocode(address, city: city);
         if (point == null) {
-          _missed.add(key);
-          report.notes.add(
+          _miss(
+            key,
             tr('没有找到“$title”的地址：$address', 'Could not find “$title”: $address'),
+            report,
           );
         }
       }
@@ -185,10 +200,10 @@ class MapAutomation {
     if (force || (l.subwayStation == null && l.subwayWalkMinutes == null)) {
       final key = 'subway:$at';
       if (force) _missed.remove(key);
-      if (!_missed.contains(key)) {
+      if (!_skip(key, report)) {
         final station = await service.nearestSubway(at);
         if (station == null) {
-          _missed.add(key);
+          _miss(key, null, report);
         } else {
           final walk = await service.route(
             at,
@@ -219,13 +234,13 @@ class MapAutomation {
           continue;
         }
         final to = GeoPoint(d.lng!, d.lat!);
-        final key = 'route:$at:$to:${d.mode.code}';
+        final key = 'route:$id:${r.id}:$i:$at:$to:${d.mode.code}';
         if (force) _missed.remove(key);
-        if (_missed.contains(key)) continue;
+        if (_skip(key, report)) continue;
         final route = await service.route(at, to, d.mode, city: city);
         if (route == null) {
-          _missed.add(key);
-          report.notes.add(
+          _miss(
+            key,
             d.mode == CommuteMode.transit && (city == null || city.isEmpty)
                 ? tr(
                     '项目没有设置城市，算不了公交地铁的通勤时长',
@@ -236,6 +251,7 @@ class MapAutomation {
                     '没有算出从“$title”到${r.name}的“${d.name}”的路线',
                     'No route found from “$title” to ${r.name}’s “${d.name}”',
                   ),
+            report,
           );
           continue;
         }
