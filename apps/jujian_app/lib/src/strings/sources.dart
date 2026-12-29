@@ -181,6 +181,35 @@ abstract final class SSrc {
     'The data source cannot tell whether this home is still available',
   );
 
+  // ---- 调试面板 ----
+  static String get debugOpen => tr('调试面板', 'Debug panel');
+  static String get debugTitle => tr('数据源调试面板', 'Data source debug panel');
+  static String debugHint(int limit) => tr(
+    '居见每次调用数据源都记在这里，新的在前，至多保留最近 $limit 次，关闭应用后清空。',
+    'Every call to a data source is recorded here, newest first. '
+        'The last $limit calls are kept until the app closes.',
+  );
+  static String get debugEmpty =>
+      tr('还没有调用过数据源', 'No data source has been called yet');
+  static String get debugClear => tr('清空', 'Clear');
+  static String get debugStarted => tr('开始', 'Started');
+  static String debugDuration(int ms) => ms < 1000
+      ? tr('$ms 毫秒', '$ms ms')
+      : tr(
+          '${(ms / 1000).toStringAsFixed(1)} 秒',
+          '${(ms / 1000).toStringAsFixed(1)} s',
+        );
+  static String get debugArgs => tr('参数', 'Arguments');
+  static String get debugError => tr('错误', 'Error');
+  static String get debugRequests => tr('网络请求', 'Network requests');
+  static String get debugDropped => tr('被丢弃的字段', 'Dropped fields');
+  static String get debugLogs => tr('日志', 'Log');
+  static String debugBytes(int n) => tr('$n 字节', '$n bytes');
+  static String debugRequestCount(int n) => tr('$n 个请求', '$n requests');
+  static String debugLogCount(int n) => tr('$n 行日志', '$n log lines');
+  static String debugDroppedCount(int n) =>
+      tr('丢弃 $n 个字段', '$n fields dropped');
+
   // ---- 内置浏览器 ----
   static String loginWindow(String host) => tr('登录 $host', 'Sign in to $host');
   static String verifyWindow(String host) => tr(

@@ -419,6 +419,39 @@ void main() {
     expect(listing.availabilityCheckedAt, isNotNull);
   });
 
+  testWidgets('调试面板列出每次调用，展开看参数和请求', (tester) async {
+    _seedProject();
+    final hub = _services.sources;
+    hub.install(
+      hub.preview(
+        File(
+          Directory.current.uri
+              .resolve('../../sdk/examples/demo.js')
+              .toFilePath(),
+        ).readAsStringSync(),
+      ),
+    );
+    await tester.runAsync(
+      () => hub.search('com.example.demo', cityCode: '310000'),
+    );
+    await _start(tester);
+    await tester.tap(find.text(S.navSettings));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(SSrc.debugOpen));
+    await tester.tap(find.text(SSrc.debugOpen));
+    await tester.pumpAndSettle();
+    expect(find.text(SSrc.debugTitle), findsOneWidget);
+    expect(find.text('示例数据源 · search'), findsOneWidget);
+    await tester.tap(find.text('示例数据源 · search'));
+    await tester.pumpAndSettle();
+    expect(find.text(SSrc.debugArgs), findsOneWidget);
+    expect(find.textContaining('"city": "310000"'), findsOneWidget);
+
+    await tester.tap(find.text(SSrc.debugClear));
+    await tester.pumpAndSettle();
+    expect(find.text(SSrc.debugEmpty), findsOneWidget);
+  });
+
   testWidgets('粘贴链接：有数据源能解析时直接入库', (tester) async {
     final id = _seedProject();
     final hub = _services.sources;
