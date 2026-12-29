@@ -69,7 +69,7 @@ Future<IngestResult?> ingestWithConfirm(
   final wb = ref.read(workbenchProvider);
   final projectId = ref.read(currentProjectIdProvider);
   if (projectId == null) return null;
-  var plan = wb.plan(projectId, draft);
+  var plan = wb.plan(projectId, draft, publisher: publisher);
 
   var acceptCommunity = false;
   final match = plan.communityMatch;
@@ -77,7 +77,14 @@ Future<IngestResult?> ingestWithConfirm(
     final same = await askSameCommunity(context, draft, match);
     if (same == null || !context.mounted) return null;
     acceptCommunity = same;
-    if (!same) plan = wb.plan(projectId, draft, acceptCommunityMatch: false);
+    if (!same) {
+      plan = wb.plan(
+        projectId,
+        draft,
+        acceptCommunityMatch: false,
+        publisher: publisher,
+      );
+    }
   }
 
   String? mergeInto;

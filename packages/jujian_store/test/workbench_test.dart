@@ -174,6 +174,55 @@ void main() {
       expect(conflictingFields(b.claims), {'monthly_rent'});
     });
 
+    test('有迹象：同小区、发布者电话相同且户型相同时给出提示；相同的照片也算', () {
+      final f = Fixture();
+      const publisher = {'name': '王经理', 'phone': '138 0000 1234'};
+      final a = f.wb.ingest(
+        f.projectId,
+        normalizeDraft(sampleListing),
+        origin: SourceOrigin.dataSource,
+        dataSourceId: 'com.example.demo',
+        publisher: publisher,
+      );
+      final draft = normalizeDraft({
+        ...sampleListing,
+        'title': '另一条发布',
+        'floor': 11,
+        'area_sqm': 90,
+      });
+      expect(f.wb.plan(f.projectId, draft).duplicates, isEmpty);
+      final finding = f.wb
+          .plan(f.projectId, draft, publisher: {'phone': '13800001234'})
+          .duplicates
+          .single;
+      expect(finding.tier, DuplicateTier.sign);
+      expect(finding.reasons, ['同小区', '发布者的电话相同，户型相同']);
+
+      // 没有发布者信息的另一套：图片的感知哈希相同后出现提示。
+      final b = f.wb.ingest(f.projectId, draft, origin: SourceOrigin.manual);
+      expect(b.merged, isFalse);
+      expect(f.wb.duplicateHints(f.projectId), isEmpty);
+      final ids = [
+        for (final id in [a.listingId, b.listingId])
+          f.wb
+              .addAttachment({
+                'owner_entity': EntityType.listing.code,
+                'owner_id': id,
+                'path': 'attachments/aa/$id.jpg',
+                'media_type': 'image/jpeg',
+              })
+              .$1
+              .id,
+      ];
+      f.wb.saveImageHashes({
+        ids[0]: 'a5a5a5a5a5a5a5a5',
+        ids[1]: 'a5a5a5a5a5a5a5a4',
+      });
+      final hint = f.wb.duplicateHints(f.projectId)[a.listingId]!.single;
+      expect(hint.tier, DuplicateTier.sign);
+      expect(hint.reasons, ['同小区', '有 1 张相同的照片']);
+    });
+
     test('很可能是同一套时照常新建，并给出提示', () {
       final f = Fixture();
       final a = f.ingest(sampleListing);

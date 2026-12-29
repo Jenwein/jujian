@@ -156,6 +156,11 @@ void main() {
     expect(await _services.images.saveMissing(id), 2);
     final images = _wb.bundle(id)!.images;
     expect([for (final a in images) a.isSaved], [true, false, false, true]);
+    expect(
+      [for (final a in images) a.perceptualHash?.length],
+      [16, null, null, 16],
+      reason: '保存到本地的图片有感知哈希',
+    );
     expect(images.first.mediaType, 'image/png', reason: '类型按内容定，不按网址的后缀');
     expect(_services.data.fileOf(images.first)!.readAsBytesSync(), _png);
     expect(images.first.path, images.last.path, reason: '内容相同的图只存一份');

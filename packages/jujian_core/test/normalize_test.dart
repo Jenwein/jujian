@@ -260,4 +260,139 @@ void main() {
       expect(found.map((f) => f.listingId), ['c', 'b']);
     });
   });
+
+  group('判断是否同一套：有迹象', () {
+    DedupeSubject subject(
+      String? id, {
+      Set<String> publisherKeys = const {},
+      int? bedrooms = 2,
+      List<String> imageHashes = const [],
+      List<String> texts = const [],
+      String communityId = 'c1',
+    }) => DedupeSubject(
+      listingId: id,
+      rentalType: RentalType.whole,
+      communityId: communityId,
+      bedrooms: bedrooms,
+      publisherKeys: publisherKeys,
+      imageHashes: imageHashes,
+      texts: texts,
+    );
+
+    test('发布者的电话相同且户型相同', () {
+      final keys = publisherKeysOf(phone: '138-0000 1234');
+      expect(keys, {'phone:13800001234'});
+      final f = compareSubjects(
+        subject(null, publisherKeys: keys),
+        subject('b', publisherKeys: publisherKeysOf(phone: '13800001234')),
+      );
+      expect(f?.tier, DuplicateTier.sign);
+      expect(f?.reasons, ['同小区', '发布者的电话相同，户型相同']);
+      // 户型不同，或者不在同一个小区，不算。
+      expect(
+        compareSubjects(
+          subject(null, publisherKeys: keys),
+          subject('b', publisherKeys: keys, bedrooms: 3),
+        ),
+        isNull,
+      );
+      expect(
+        compareSubjects(
+          subject(null, publisherKeys: keys),
+          subject('b', publisherKeys: keys, communityId: 'c2'),
+        ),
+        isNull,
+      );
+    });
+
+    test('平台账号要在同一个平台上才算相同', () {
+      final a = publisherKeysOf(platform: '甲平台', platformAccount: 'u1');
+      final b = publisherKeysOf(platform: '乙平台', platformAccount: 'u1');
+      expect(
+        compareSubjects(
+          subject(null, publisherKeys: a),
+          subject('b', publisherKeys: a),
+        )?.reasons.last,
+        '发布者的平台账号相同，户型相同',
+      );
+      expect(
+        compareSubjects(
+          subject(null, publisherKeys: a),
+          subject('b', publisherKeys: b),
+        ),
+        isNull,
+      );
+    });
+
+    test('感知哈希：明暗关系相同的图片哈希相同，相差几位以内算同一张', () {
+      final gray = [for (var i = 0; i < 72; i++) (i * 37) % 251];
+      final brighter = [for (final g in gray) g + 3];
+      final hash = perceptualHash(gray);
+      expect(hash, hasLength(16));
+      expect(perceptualHash(brighter), hash);
+      expect(hashDistance(hash, hash), 0);
+      expect(hashDistance('0000000000000000', '000000000000000f'), 4);
+      expect(hashDistance('zz', hash), isNull);
+
+      expect(samePhotoCount(['a5a5a5a5a5a5a5a5'], ['a5a5a5a5a5a5a5a4']), 1);
+      expect(samePhotoCount(['a5a5a5a5a5a5a5a5'], ['5a5a5a5a5a5a5a5a']), 0);
+      // 纯色图的哈希不参与比较。
+      expect(samePhotoCount(['0000000000000000'], ['0000000000000000']), 0);
+
+      final f = compareSubjects(
+        subject(null, imageHashes: ['a5a5a5a5a5a5a5a5', '0123456789abcdef']),
+        subject('b', imageHashes: ['0123456789abcdee', 'a5a5a5a5a5a5a5a5']),
+      );
+      expect(f?.reasons, ['同小区', '有 2 张相同的照片']);
+    });
+
+    test('描述文字高度相似', () {
+      const a = '明月新村南北通透两室一厅，近地铁九号线，拎包入住，家电齐全，随时看房。';
+      const b = '明月新村 南北通透两室一厅,近地铁九号线,拎包入住,家电齐全,随时可看房!';
+      const c = '望春园精装一居室，朝南带阳台，楼下就是菜场和公交站，押一付三可谈。';
+      expect(textSimilarity(a, a), 1);
+      expect(textSimilarity(a, b), greaterThan(0.8));
+      expect(textSimilarity(a, c), lessThan(0.2));
+      final f = compareSubjects(
+        subject(null, texts: [a]),
+        subject('b', texts: [c, b]),
+      );
+      expect(f?.tier, DuplicateTier.sign);
+      expect(f?.reasons.last, startsWith('描述文字有'));
+      // 太短的文字不比。
+      expect(
+        compareSubjects(
+          subject(null, texts: ['两室一厅']),
+          subject('b', texts: ['两室一厅']),
+        ),
+        isNull,
+      );
+    });
+
+    test('证据更强的一档优先', () {
+      final keys = publisherKeysOf(phone: '13800001234');
+      final f = compareSubjects(
+        DedupeSubject(
+          rentalType: RentalType.whole,
+          communityId: 'c1',
+          areaSqm: 78,
+          floor: 5,
+          monthlyRent: 650000,
+          bedrooms: 2,
+          publisherKeys: keys,
+        ),
+        DedupeSubject(
+          listingId: 'b',
+          rentalType: RentalType.whole,
+          communityId: 'c1',
+          areaSqm: 78,
+          floor: 5,
+          monthlyRent: 660000,
+          bedrooms: 2,
+          publisherKeys: keys,
+        ),
+      );
+      expect(f?.tier, DuplicateTier.likely);
+    });
+  });
 }

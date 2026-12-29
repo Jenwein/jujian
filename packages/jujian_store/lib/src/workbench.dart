@@ -367,7 +367,11 @@ class Workbench {
     );
   }
 
-  DedupeSubject _draftSubject(ListingDraft draft, String? communityId) {
+  DedupeSubject _draftSubject(
+    ListingDraft draft,
+    String? communityId,
+    Map<String, Object?>? publisher,
+  ) {
     final l = draft.listing;
     final s = draft.source;
     return DedupeSubject(
@@ -385,6 +389,15 @@ class Workbench {
         if (s?['platform'] != null && s?['platform_item_id'] != null)
           (s!['platform'] as String, s['platform_item_id'] as String),
       ],
+      bedrooms: l['bedrooms'] as int?,
+      livingRooms: l['living_rooms'] as int?,
+      bathrooms: l['bathrooms'] as int?,
+      publisherKeys: publisherKeysOf(
+        phone: publisher?['phone'] as String?,
+        platform: s?['platform'] as String?,
+        platformAccount: publisher?['platform_account'] as String?,
+      ),
+      texts: [if (s?['raw_text'] is String) s!['raw_text'] as String],
     );
   }
 
@@ -417,6 +430,7 @@ class Workbench {
     String projectId,
     ListingDraft draft, {
     bool acceptCommunityMatch = true,
+    Map<String, Object?>? publisher,
   }) {
     final query = _communityQuery(draft, _needProject(projectId));
     final match = query == null ? null : matchCommunity(query, communities());
@@ -425,7 +439,7 @@ class Workbench {
     return IngestPlan(
       communityMatch: match,
       duplicates: findDuplicates(
-        _draftSubject(draft, accepted ? match.community.id : null),
+        _draftSubject(draft, accepted ? match.community.id : null, publisher),
         [for (final b in bundles(projectId)) DedupeSubject.fromBundle(b)],
       ),
     );
@@ -487,9 +501,10 @@ class Workbench {
       String? reason;
       if (target == null && allowAutoMerge) {
         final certain = IngestPlan(
-          duplicates: findDuplicates(_draftSubject(draft, communityId), [
-            for (final e in bundles(projectId)) DedupeSubject.fromBundle(e),
-          ]),
+          duplicates: findDuplicates(
+            _draftSubject(draft, communityId, publisher),
+            [for (final e in bundles(projectId)) DedupeSubject.fromBundle(e)],
+          ),
         ).certain;
         target = certain?.listingId;
         reason = certain?.reasonText;
@@ -1179,7 +1194,7 @@ class Workbench {
   }
 
   /// 记下一批按网址登记的图片保存到了哪里。[saved] 的键是附件，
-  /// 值含 `path`、`content_hash`、`media_type`。没有可记的内容时返回空。
+  /// 值含 `path`、`content_hash`、`media_type`，可以带 `perceptual_hash`。没有可记的内容时返回空。
   String? saveImageFiles(Map<String, Map<String, Object?>> saved) {
     final live = {
       for (final e in saved.entries)
@@ -1193,6 +1208,25 @@ class Workbench {
           'path': e.value['path'],
           'content_hash': e.value['content_hash'],
           'media_type': e.value['media_type'],
+          if (e.value['perceptual_hash'] != null)
+            'perceptual_hash': e.value['perceptual_hash'],
+        });
+      }
+    }).$2;
+  }
+
+  /// 记下一批图片的感知哈希，键是附件。
+  String? saveImageHashes(Map<String, String> hashes) {
+    final live = {
+      for (final e in hashes.entries)
+        if (store.get<Attachment>(EntityType.attachment, e.key) != null)
+          e.key: e.value,
+    };
+    if (live.isEmpty) return null;
+    return store.write(Actor.user, (b) {
+      for (final e in live.entries) {
+        b.update<Attachment>(EntityType.attachment, e.key, {
+          'perceptual_hash': e.value,
         });
       }
     }).$2;

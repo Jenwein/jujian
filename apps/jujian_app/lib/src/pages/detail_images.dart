@@ -70,6 +70,7 @@ Future<void> addImageFiles(
       return;
     }
   }
+  if (added > 0) unawaited(services.images.hashMissing(listingId));
   if (!context.mounted) return;
   if (skipped > 0) {
     showMessage(context, SImages.notImages(skipped));
@@ -108,6 +109,7 @@ Future<void> pasteImage(
       ownerId: listingId,
     ),
   );
+  if (ok) unawaited(services.images.hashMissing(listingId));
   if (ok && context.mounted) showMessage(context, SImages.added(1));
 }
 
