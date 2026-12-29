@@ -19,6 +19,7 @@ Future<void> main() async {
   );
   await services.mcp.init();
   unawaited(services.map.init());
+  await services.ai.init();
   for (final project in services.workbench.projects()) {
     unawaited(services.images.hashProject(project.id));
   }

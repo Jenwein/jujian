@@ -16,6 +16,17 @@ abstract final class SCompare {
   static String forResident(String title, String name) => '$title · $name';
   static String get weighted =>
       tr('按偏好的加权排名（仅供参考）', 'Weighted ranking by preference (for reference)');
+  static String get aiSummary => tr('AI 小结', 'AI summary');
+  static String get aiSummaryHint => tr(
+    '让 AI 把上面的对比结果写成一段小结。数字和结论都取自对比表，AI 只负责写成文字。',
+    'Have the AI write up the comparison above. The numbers and '
+        'conclusions come from the table; the AI only puts them into words.',
+  );
+  static String get aiSummaryMake => tr('生成小结', 'Write summary');
+  static String get aiSummaryRedo => tr('重新生成', 'Write again');
+  static String get aiSummaryBusy => tr('正在生成…', 'Writing…');
+  static String aiSummaryFailed(String why) =>
+      tr('没有生成成功。$why', 'The summary could not be written. $why');
   static String get sameEverywhere =>
       tr('这一组没有取值不同的项', 'Nothing differs in this group');
 }

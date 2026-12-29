@@ -8,6 +8,7 @@ workspace:
   - apps/jujian_app
   - packages/jujian_core
   - packages/jujian_store
+  - packages/jujian_ai
   - packages/jujian_map
   - packages/jujian_mcp
   - packages/jujian_source_runtime

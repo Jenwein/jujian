@@ -31,7 +31,7 @@
 | 内置浏览器 | desktop_webview_window | 独立的浏览器窗口，用系统自带的网页组件：Windows 上是 WebView2，macOS 上是 WKWebView，Linux 上是 WebKitGTK。包在 `BrowserHost` 接口后面 |
 | MCP | mcp_dart | 支持 Streamable HTTP 和标准输入输出两种连接方式 |
 | 密钥保存 | flutter_secure_storage | 使用操作系统的凭据存储 |
-| 内置 AI | 自有的服务商适配层 | 服务商、地址、模型和密钥由用户配置 |
+| 内置 AI | 自有的服务商适配层，现有 OpenAI 兼容接口一种 | 地址、模型和密钥由用户配置 |
 | 地图 | 高德 Web 服务 | 密钥由用户配置，用于地址解析和通勤计算 |
 | 开源协议 | MIT | |
 
@@ -65,7 +65,8 @@ jujian/
 - `jujian_store` 依赖 `jujian_core`。
 - `jujian_mcp` 依赖 `jujian_core`、`jujian_store` 和 `jujian_source_runtime`，只通过 `Workbench` 读写数据，只通过 `SourceHub` 使用数据源。
 - `jujian_map` 依赖 `jujian_core` 和 `jujian_store`，只通过 `Workbench` 读写数据。
-- `jujian_source_runtime`、`jujian_ai` 依赖 `jujian_core`，通过接口使用存储。
+- `jujian_source_runtime` 依赖 `jujian_core`，通过接口使用存储。
+- `jujian_ai` 只依赖 `jujian_core`，不访问存储。
 - `jujian_app` 装配全部包。
 - 界面不直接访问数据库，一律经过核心和存储提供的接口。
 - 显示文字的语言由 `jujian_core` 管理：文字在代码里同时写中文和英文，取用时按当前语言给出；MCP 固定用中文。中国大陆的城市和区县清单也内置在 `jujian_core` 里。
@@ -146,10 +147,15 @@ jujian/
 
 ## 内置 AI
 
-- 服务商适配层提供统一的“发送消息、取回结构化结果”接口，每个服务商一个适配器。
-- 功能：把文字或截图整理成房源草稿、生成要问的问题、撰写对比小结。
-- 整理出的房源草稿与数据源、文件导入走同一条校验和入库路径，来源记录的 `origin` 为 `ai`。
-- 没有配置密钥时，界面隐藏内置 AI 的入口。
+- 服务商适配层：`AiProvider` 是接口，只有“发送一次请求、取回回复文字”一项能力，每个服务商一个适配器。`OpenAiCompatibleProvider` 对接 OpenAI 兼容接口（`/chat/completions`）；地址填到域名或 `/v1` 一级都可以。服务商不认“只回 JSON”的参数时，去掉它重发，格式改由提示词约束。
+- 三个功能在 `AiFeatures` 里，每个功能是一次请求：把材料交给模型，取回规定格式的结果并校验。模型不调用工具，不直接读写房源库。
+  - **整理房源**：把粘贴的文字或截图整理成房源草稿。提示词里的字段说明取自核心包的字段目录。模型的结果经过与文件导入相同的规范化和校验，认不出的取值留空并计数；原文由居见自己放进来源记录，不采用模型给的原文和图片网址。一次至多 6 张截图，原文至多 20000 字。
+  - **要问的问题**：输入是这套房源的未知项、风险项、说法不一致的字段和已知信息；输出是分组的问题和到现场要亲眼确认的事项。
+  - **对比小结**：输入是核心包算好的并排对比结果（各区块的取值和分维度结论），模型只负责写成文字。
+- `jujian_ai` 只依赖 `jujian_core`，不访问存储；写入由应用完成。整理出的草稿经用户在表单里核对后，走与其他来源相同的入库路径，来源记录的 `origin` 为 `ai`，修改历史的操作者为 `builtin_ai`。要问的问题和对比小结只显示，不保存。
+- 应用里由 `AiController` 管理：地址和模型记在 `settings.json` 里，密钥保存在系统的凭据存储里。三项都填了才算配置好；没有配置好时，界面隐藏内置 AI 的入口。
+- 报错分为密钥不可用、余额或用量不够、连不上、模型不能看图、回复格式不对和其他服务错误，说明里不含密钥。
+- `packages/jujian_ai/tool/live_check.dart` 用真实的服务走一遍三个功能并打印结果：在 `packages/jujian_ai` 目录里运行 `dart run tool/live_check.dart <地址> <模型> <密钥文件>`，例如 `dart run tool/live_check.dart https://api.deepseek.com deepseek-chat key.txt`。
 
 ## 安全
 
